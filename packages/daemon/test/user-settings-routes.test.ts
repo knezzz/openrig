@@ -120,6 +120,8 @@ describe("config routes (User Settings v0)", () => {
     expect(body.settings["terminal.fixed_geometry"]).toMatchObject({ value: false, source: "default" });
     // + 1 terminal.tmux_server (per-instance server selection; default inherit).
     expect(body.settings["terminal.tmux_server"]).toMatchObject({ value: "inherit", source: "default" });
+    // + 1 terminal.multiplexer (which multiplexer hosts new seats; default tmux).
+    expect(body.settings["terminal.multiplexer"]).toMatchObject({ value: "tmux", source: "default" });
     // + 1 transport.verify_input_box (input-box evidence for verified Claude Code and Codex sends; default off).
     expect(body.settings["policies.claude_compaction.preparation_root"]).toMatchObject({ value: "", source: "default" });
     // + 1 bundle.services_enabled (service archive packing, preview and target installs; default off).
@@ -149,8 +151,9 @@ describe("config routes (User Settings v0)", () => {
     // + 1 output.rebuild_recaps (optional rebuild briefing preview; default 3).
     // + 1 daemon.identity_poll_interval_ms (#3146 the identity reconciler's cadence; startup-only, default 5000).
     // + 1 daemon.start_readiness_wait_seconds (#3637 how long a start waits for its child's readiness; default 180).
+    // + 1 terminal.multiplexer (tmux or rex for new seats; default tmux).
     // + 1 queue.stuck_sweep_max_rows_per_pass (#3635 max candidates per stuck-sweep pass; default 200, 0 = unlimited).
-    expect(Object.keys(body.settings).length).toBe(119); // main's final count + 1 #3635
+    expect(Object.keys(body.settings).length).toBe(120); // main's final count + 1 #3635 + 1 terminal.multiplexer
     expect(body.settings["queue.stuck_sweep_max_rows_per_pass"]).toMatchObject({ value: 200, source: "default", defaultValue: 200 });
     expect(body.settings["daemon.identity_poll_interval_ms"]).toMatchObject({ value: 5000, source: "default", defaultValue: 5000 });
     expect(body.settings["output.rebuild_recaps"]).toMatchObject({ value: 3, source: "default", defaultValue: 3 });
