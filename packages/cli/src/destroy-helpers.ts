@@ -26,6 +26,8 @@ export interface DestroyPlan {
   daemonHost: string;
   daemonPort: number;
   managedTmuxSessions: string[];
+  /** Seats OpenRig placed in Rex (rex_seats): closed by their recorded ID before the record that names them goes. */
+  managedRexSeats?: ManagedRexSeat[];
   targets: DestroyTarget[];
   warnings: string[];
 }
@@ -40,8 +42,11 @@ export interface DestroyResult {
   stateRecreated: boolean;
   tmuxKilled: number;
   tmuxMissing: number;
+  rexClosed?: number;
   warnings: string[];
 }
+
+export interface ManagedRexSeat { session: string; sessionId: string; server: string | null }
 
 export interface ListenerInspection {
   kind: "openrig" | "other_http" | "unreachable";
@@ -61,6 +66,8 @@ export interface DestroyDeps {
   listManagedTmuxSessions: (dbPath: string) => string[];
   resolveTmuxServerArgs?: (stateRoot: string) => string[];
   killTmuxSession: (sessionName: string, serverArgs?: readonly string[]) => boolean;
+  listManagedRexSeats?: (dbPath: string) => ManagedRexSeat[];
+  closeRexSeat?: (seat: ManagedRexSeat) => boolean;
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
 }
@@ -111,6 +118,7 @@ export function listManagedTmuxSessionsFromDb(dbPath: string): string[] {
       FROM nodes n
       LEFT JOIN bindings b ON b.node_id = n.id
       WHERE COALESCE(b.attachment_type, 'tmux') = 'tmux'
+        ${hasRexSeats(db) ? "AND NOT EXISTS (SELECT 1 FROM rex_seats rs WHERE rs.session = b.tmux_session)" : ""}
     `).all() as Array<{ session_name: string | null }>;
 
     return rows
@@ -126,7 +134,7 @@ export function buildDestroyPlan(
   scope: DestroyScope,
   backup: boolean,
   config: DestroyRuntimeConfig,
-  deps: Pick<DestroyDeps, "exists" | "listManagedTmuxSessions" | "now">
+  deps: Pick<DestroyDeps, "exists" | "listManagedTmuxSessions" | "listManagedRexSeats" | "now">
 ): DestroyPlan {
   const warnings: string[] = [];
   const targets: DestroyTarget[] = [];
@@ -162,6 +170,14 @@ export function buildDestroyPlan(
       warnings.push(`Failed to enumerate managed tmux sessions from ${config.dbPath}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
+  let managedRexSeats: ManagedRexSeat[] = [];
+  if (scope === "all" && deps.exists(config.dbPath) && deps.listManagedRexSeats) {
+    try {
+      managedRexSeats = deps.listManagedRexSeats(config.dbPath);
+    } catch (err) {
+      warnings.push(`Failed to enumerate Rex seats from ${config.dbPath}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   return {
     scope,
@@ -170,6 +186,7 @@ export function buildDestroyPlan(
     daemonHost: config.daemonHost,
     daemonPort: config.daemonPort,
     managedTmuxSessions,
+    ...(managedRexSeats.length ? { managedRexSeats } : {}),
     targets,
     warnings,
   };
@@ -177,6 +194,32 @@ export function buildDestroyPlan(
 
 function isLocalHost(host: string): boolean {
   return host === "127.0.0.1" || host === "localhost" || host === "0.0.0.0";
+}
+
+const hasRexSeats = (db: Database.Database): boolean =>
+  db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rex_seats'").get() !== undefined;
+
+/** The seats OpenRig placed in Rex, with the server each was created on (migration 210). */
+export function listManagedRexSeatsFromDb(dbPath: string): ManagedRexSeat[] {
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try {
+    if (!hasRexSeats(db)) return [];
+    return db.prepare("SELECT session, session_id AS sessionId, server FROM rex_seats ORDER BY session").all() as ManagedRexSeat[];
+  } finally {
+    db.close();
+  }
+}
+
+/** Closes one Rex seat by its recorded session ID on its recorded server; never the default server (R3). */
+export function closeRexSeatWithCli(seat: ManagedRexSeat, rexBinary: string | null): boolean {
+  if (!seat.server || !rexBinary) return false;
+  try {
+    execFileSync(rexBinary, ["--autostart=false", "-S", seat.server, "api", "call", "session.destroy", "-"],
+      { input: JSON.stringify({ session_id: seat.sessionId }), stdio: ["pipe", "ignore", "ignore"], timeout: 10_000 });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Promise<DestroyResult> {
@@ -241,7 +284,13 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
 
   let tmuxKilled = 0;
   let tmuxMissing = 0;
+  let rexClosed = 0;
   if (plan.scope === "all") {
+    for (const seat of plan.managedRexSeats ?? []) {
+      if (deps.closeRexSeat?.(seat)) { rexClosed += 1; continue; }
+      warnings.push(`Rex seat ${seat.session} could not be closed and may still be running; OpenRig's record of it is gone with the state. `
+        + `Close it with: rex${seat.server ? ` -S ${seat.server}` : ""} api call session.destroy '{"session_id":"${seat.sessionId}"}'`);
+    }
     for (const sessionName of plan.managedTmuxSessions) {
       if (deps.killTmuxSession(sessionName, serverArgs)) tmuxKilled += 1;
       else tmuxMissing += 1;
@@ -271,6 +320,7 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
     stateRecreated,
     tmuxKilled,
     tmuxMissing,
+    rexClosed,
     warnings,
   };
 }

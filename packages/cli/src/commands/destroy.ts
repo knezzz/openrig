@@ -1,3 +1,5 @@
+import { execSync } from "node:child_process";
+import { findRexBinary } from "../rex-health.js";
 import { Command } from "commander";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +14,8 @@ import {
   findListeningPidWithLsof,
   killTmuxSessionWithCli,
   listManagedTmuxSessionsFromDb,
+  listManagedRexSeatsFromDb,
+  closeRexSeatWithCli,
   type DestroyDeps,
   type ListenerInspection,
   type DestroyRuntimeConfig,
@@ -119,6 +123,8 @@ function realDestroyDeps(): DestroyDeps {
     listManagedTmuxSessions: listManagedTmuxSessionsFromDb,
     resolveTmuxServerArgs: readRecordedTmuxServerArgs,
     killTmuxSession: killTmuxSessionWithCli,
+    listManagedRexSeats: listManagedRexSeatsFromDb,
+    closeRexSeat: (seat) => closeRexSeatWithCli(seat, findRexBinary({ exists: existsSync, exec: (cmd) => execSync(cmd, { encoding: "utf8" }) })),
     sleep: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => new Date(),
   };
@@ -152,6 +158,7 @@ function printResult(result: Awaited<ReturnType<typeof executeDestroy>>): void {
     if (result.tmuxMissing > 0) {
       console.log(`  tmux sessions missing/already gone: ${result.tmuxMissing}`);
     }
+    if (result.rexClosed) console.log(`  Rex seats closed: ${result.rexClosed}`);
   }
   if (result.backupPaths.length > 0) {
     for (const backupPath of result.backupPaths) {
