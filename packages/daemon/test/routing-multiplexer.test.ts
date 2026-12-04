@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { createRoutingMultiplexer } from "../src/adapters/routing-multiplexer.js";
+import type { SeatMultiplexer } from "../src/adapters/multiplexer.js";
+
+/** A fake multiplexer that records each call as "<label>.<method>(<first arg>)". */
+function fake(label: string, calls: string[], maps: Record<string, Map<string, unknown> | null> = {}) {
+  const record = (name: string) => async (...args: unknown[]) => { calls.push(`${label}.${name}(${String(args[0] ?? "")})`); return { ok: true, by: label }; };
+  const m: Record<string, unknown> = {
+    sendText: record("sendText"), hasSession: record("hasSession"), createSession: record("createSession"),
+    signalPid: record("signalPid"), startServer: record("startServer"), closeControlClient: record("closeControlClient"),
+    swapRuntimeSwitchPanes: record("swapRuntimeSwitchPanes"),
+    seatProcessLimitsNotApplied: record("seatProcessLimitsNotApplied"),
+    listSessions: async () => [{ name: `${label}-s` }],
+    readAllPaneProcesses: async () => (label in maps ? maps[label] : new Map([[`${label}-p`, { pid: 1 }]])),
+    capturePanesContent: async (targets: string[]) => { calls.push(`${label}.capture(${targets.join(",")})`); return new Map(targets.map((t) => [t, { text: label }])); },
+    deliveryGuard: undefined,
+  };
+  return m as unknown as SeatMultiplexer;
+}
+
+function setup(o: { setting?: "tmux" | "rex"; rexSeats?: string[]; rexAvailable?: boolean; maps?: Record<string, Map<string, unknown> | null> } = {}) {
+  const calls: string[] = [];
+  const tmux = fake("tmux", calls, o.maps);
+  const rex = fake("rex", calls, o.maps);
+  const seats = new Set(o.rexSeats ?? []);
+  const mux = createRoutingMultiplexer({
+    tmux, rex: () => (o.rexAvailable === false ? null : rex),
+    isRexTarget: (t) => t.startsWith("block:") || seats.has(t),
+    anyRex: () => seats.size > 0,
+    forNewSeats: () => o.setting ?? "tmux",
+  });
+  return { mux, calls, tmux, rex };
+}
+
+describe("createRoutingMultiplexer", () => {
+  it("sends everything to tmux while no seat is on Rex, even Rex-looking targets", async () => {
+    const { mux, calls } = setup();
+    await mux.sendText("block:1", "hi");
+    await mux.hasSession("dev@r");
+    await mux.createSession("dev@r");
+    expect(calls).toEqual(["tmux.sendText(block:1)", "tmux.hasSession(dev@r)", "tmux.createSession(dev@r)"]);
+  });
+
+  it("routes each seat to the multiplexer it lives on", async () => {
+    const { mux, calls } = setup({ rexSeats: ["rex@r"] });
+    await mux.sendText("rex@r", "hi");
+    await mux.sendText("block:9", "hi");
+    await mux.sendText("tmux@r", "hi");
+    await mux.swapRuntimeSwitchPanes({ nodeId: "n", stagingSession: "s", canonicalSession: "rex@r", canonicalPane: "p", stagedPane: "q" });
+    await mux.seatProcessLimitsNotApplied("node-1", "rex@r");
+    expect(calls).toEqual(["rex.sendText(rex@r)", "rex.sendText(block:9)", "tmux.sendText(tmux@r)",
+      "rex.swapRuntimeSwitchPanes([object Object])", "rex.seatProcessLimitsNotApplied(node-1)"]);
+  });
+
+  it("puts new seats where the setting says, and refuses Rex when Rex isn't available", async () => {
+    const { mux, calls } = setup({ setting: "rex" });
+    await mux.createSession("new@r");
+    expect(calls).toEqual(["rex.createSession(new@r)"]);
+    expect(() => setup({ setting: "rex", rexAvailable: false }).mux.createSession("new@r")).toThrow(/Rex isn't available/);
+  });
+
+  it("keeps OS and tmux-server calls on tmux", async () => {
+    const { mux, calls } = setup({ rexSeats: ["rex@r"] });
+    await mux.signalPid(42, "TERM");
+    await mux.startServer();
+    expect(calls).toEqual(["tmux.signalPid(42)", "tmux.startServer()"]);
+  });
+
+  it("merges listings, and an unreadable side makes the whole answer unknown", async () => {
+    const { mux } = setup({ rexSeats: ["rex@r"] });
+    expect(await mux.listSessions()).toEqual([{ name: "tmux-s" }, { name: "rex-s" }]);
+    expect([...(await mux.readAllPaneProcesses())!.keys()]).toEqual(["tmux-p", "rex-p"]);
+    expect(await setup({ rexSeats: ["rex@r"], maps: { rex: null } }).mux.readAllPaneProcesses()).toBeNull();
+  });
+
+  it("splits a batch capture by multiplexer and joins the answers", async () => {
+    const { mux, calls } = setup({ rexSeats: ["rex@r"] });
+    const got = await mux.capturePanesContent(["%1", "rex@r", "%2"]);
+    expect(calls).toEqual(["tmux.capture(%1,%2)", "rex.capture(rex@r)"]);
+    expect([...got!.entries()].map(([k, v]) => `${k}=${(v as { text: string }).text}`)).toEqual(["%1=tmux", "%2=tmux", "rex@r=rex"]);
+  });
+
+  it("gives the delivery guard and daemon hooks to both multiplexers, and closes both", async () => {
+    const { mux, calls, tmux, rex } = setup({ rexSeats: ["rex@r"] });
+    const guard = { id: "g" } as unknown as NonNullable<SeatMultiplexer["deliveryGuard"]>;
+    mux.deliveryGuard = guard;
+    expect(tmux.deliveryGuard).toBe(guard);
+    expect(rex.deliveryGuard).toBe(guard);
+    expect(mux.deliveryGuard).toBe(guard);
+    await mux.closeControlClient();
+    expect(calls).toEqual(["tmux.closeControlClient()", "rex.closeControlClient()"]);
+  });
+});
