@@ -136,7 +136,7 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
     };
   }
 
-  return new Proxy(opts.tmux as object, {
+  const proxy: object = new Proxy(opts.tmux as object, {
     get(_target, name) {
       if (typeof name !== "string") return undefined;
       if (name === "deliveryGuard") return guard ?? opts.tmux.deliveryGuard;
@@ -149,7 +149,9 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
         return fn ? fn.apply(mux, args) : null;
       };
     },
-    set(_target, name, value) {
+    set(_target, name, value, receiver) {
+      // An object made with Object.create(router) owns what is assigned to it; only the router itself writes through.
+      if (receiver !== proxy) return Reflect.defineProperty(receiver as object, name, { value, writable: true, enumerable: true, configurable: true });
       if (name === "deliveryGuard") {
         guard = value as SeatDeliveryGuard | undefined;
         callbacks.tmux = callbacks.rex = undefined;
@@ -179,5 +181,6 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
       if (rex) (rex as unknown as Record<string, unknown>)[name as string] = value;
       return true;
     },
-  }) as SeatMultiplexer;
+  });
+  return proxy as SeatMultiplexer;
 }
