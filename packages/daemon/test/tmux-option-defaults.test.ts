@@ -41,6 +41,14 @@ describe("TmuxOptionDefaultsApplier", () => {
     expect(setServerOption).toHaveBeenCalledWith("copy-command", "xclip -selection clipboard -i");
   });
 
+  it("leaves a session that isn't in tmux (a Rex seat) alone: no option set, no warning", async () => {
+    const { adapter, setSessionOption, setServerOption } = mockAdapter({ setSessionOption: async () => ({ ok: false, code: "unknown", message: "no such session" }) as TmuxResult });
+    const applier = new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, notInTmux: (s) => s === "rex@rig" });
+    expect(await applier.applyToFreshSession("rex@rig")).toEqual([]);
+    expect(setSessionOption).not.toHaveBeenCalled();
+    expect(setServerOption).not.toHaveBeenCalled();
+  });
+
   it("sets mouse on + status off (default) on the given session via SESSION scope only", async () => {
     const { adapter, setSessionOption, setServerOption } = mockAdapter();
     // default reader (omitted) → statusBar false.
