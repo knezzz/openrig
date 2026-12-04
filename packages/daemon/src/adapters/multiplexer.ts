@@ -11,7 +11,7 @@ import type { TmuxAdapter } from "./tmux.js";
 export type SeatMultiplexer = Omit<TmuxAdapter, TmuxOnlyMember>;
 
 /**
- * Members that stay inside the tmux adapter: server and session options, tmux clients, unused surface.
+ * Members that stay inside the tmux adapter: server and session options, tmux clients, test seams, unused surface.
  * Window pins, copy mode and closeControlClient stay in the seam: the transport already treats a null/false answer
  * as "nothing to do", which is what another multiplexer gives.
  */
@@ -25,6 +25,11 @@ export type TmuxOnlyMember = MemberOf<
   | "operation"
   // Takes raw tmux pane or window ids (%N, @N); only the terminal broker asks, and optionally.
   | "probeTarget"
+  // Test seams of the tmux adapter; nothing outside tmux.ts reads them.
+  | "procRead"
+  | "resolveExecutable"
+  | "dirExists"
+  | "scopeStartSleep"
 >;
 
 /** Fails to compile if a name above is not a TmuxAdapter member (Omit alone would ignore a typo). */
