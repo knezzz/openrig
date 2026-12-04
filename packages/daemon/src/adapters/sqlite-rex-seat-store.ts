@@ -1,0 +1,39 @@
+import type Database from "better-sqlite3";
+import type { RexSeatRecord, RexSeatStore } from "./rex-seat-store.js";
+
+interface Row {
+  session: string; session_id: string; block_id: string; instance_id: string;
+  root_pid: number; root_start: string; env: string; options: string;
+}
+
+const toRecord = (row: Row | undefined): RexSeatRecord | undefined => row && {
+  session: row.session, sessionId: row.session_id, blockId: row.block_id, instanceId: row.instance_id,
+  rootPid: row.root_pid, rootStart: row.root_start, env: JSON.parse(row.env), options: JSON.parse(row.options),
+};
+
+/** RexSeatStore in the daemon's database (migration 210), so a seat's Rex identity survives a daemon restart. */
+export class SqliteRexSeatStore implements RexSeatStore {
+  constructor(private readonly db: Database.Database) {}
+
+  get(session: string): RexSeatRecord | undefined {
+    return toRecord(this.db.prepare("SELECT * FROM rex_seats WHERE session = ?").get(session) as Row | undefined);
+  }
+
+  byBlock(blockId: string): RexSeatRecord | undefined {
+    return toRecord(this.db.prepare("SELECT * FROM rex_seats WHERE block_id = ?").get(blockId) as Row | undefined);
+  }
+
+  put(r: RexSeatRecord): void {
+    // Upsert on session only: OR REPLACE would also evict another seat's row on a block_id clash; that must throw.
+    this.db.prepare(`INSERT INTO rex_seats
+      (session, session_id, block_id, instance_id, root_pid, root_start, env, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(session) DO UPDATE SET session_id = excluded.session_id, block_id = excluded.block_id,
+        instance_id = excluded.instance_id, root_pid = excluded.root_pid, root_start = excluded.root_start,
+        env = excluded.env, options = excluded.options`)
+      .run(r.session, r.sessionId, r.blockId, r.instanceId, r.rootPid, r.rootStart, JSON.stringify(r.env), JSON.stringify(r.options));
+  }
+
+  delete(session: string): void {
+    this.db.prepare("DELETE FROM rex_seats WHERE session = ?").run(session);
+  }
+}
