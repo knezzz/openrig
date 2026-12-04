@@ -11,6 +11,10 @@ const toRecord = (row: Row | undefined): RexSeatRecord | undefined => row && {
   rootPid: row.root_pid, rootStart: row.root_start, env: JSON.parse(row.env), options: JSON.parse(row.options),
 };
 
+/** SQL: the session in `column` is not a seat placed in Rex. Bindings keep attachment_type 'tmux' for any seat in a
+ *  multiplexer session; rex_seats says which ones are in Rex, so tmux-only queries exclude them with this. */
+export const notRexSeat = (column: string): string => `NOT EXISTS (SELECT 1 FROM rex_seats WHERE rex_seats.session = ${column})`;
+
 /** RexSeatStore in the daemon's database (migration 210), so a seat's Rex identity survives a daemon restart. */
 export class SqliteRexSeatStore implements RexSeatStore {
   constructor(private readonly db: Database.Database) {}

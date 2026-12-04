@@ -1,3 +1,4 @@
+import { notRexSeat } from "../adapters/sqlite-rex-seat-store.js";
 import { resolveCurrentSessionAddress } from "./session-registry.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
@@ -14,7 +15,7 @@ export interface WhoamiResult {
     rigName: string;
     nodeId: string;
     logicalId: string;
-    attachmentType: "tmux" | "external_cli";
+    attachmentType: "tmux" | "rex" | "external_cli";
     podId: string | null;
     podNamespace: string | null;
     podLabel: string | null;
@@ -259,7 +260,8 @@ export class WhoamiService {
 
     // Build identity
     const binding = this.db
-      .prepare("SELECT attachment_type, tmux_session, external_session_name FROM bindings WHERE node_id = ?")
+      .prepare(`SELECT CASE WHEN tmux_session IS NOT NULL AND NOT ${notRexSeat("tmux_session")} THEN 'rex' ELSE attachment_type END AS attachment_type,
+        tmux_session, external_session_name FROM bindings WHERE node_id = ?`)
       .get(nodeRow.id) as BindingRow | undefined;
 
     const identity: WhoamiResult["identity"] = {

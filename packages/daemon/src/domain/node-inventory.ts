@@ -1,3 +1,4 @@
+import { notRexSeat } from "../adapters/sqlite-rex-seat-store.js";
 import { isRosterReadyNotice } from "./roster-ready-notice.js";
 import { OPENRIG_SENDER } from "../lib/pane-envelope.js";
 import { recordedActivityHooks, recordedRunner, sessionActivityHooksSelect, sessionCommunityRunnerSelect } from "./session-registry.js";
@@ -980,6 +981,8 @@ function runInventoryRowQuery(db: Database.Database, whereClause: string, orderC
   // #2940: a keep_alive seat's recovery incident, on a database that has the budget table.
   const keepAliveBudget = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'node_keep_alive_budget'").get();
   const keepAliveColumn = (name: string) => keepAliveBudget ? `kb.${name}` : "NULL";
+  // A seat placed in Rex reports attachment 'rex' (migration 210); older schemas have no rex_seats table.
+  const rexSeats = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rex_seats'").get();
   // #2940: the attempt that recorded a session's stop request, on a database that has it.
   const sessionStopAttemptSelect = (db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name?: string }>)
     .some((column) => column.name === "stop_attempt") ? "s.stop_attempt" : "NULL";
@@ -1047,7 +1050,7 @@ function runInventoryRowQuery(db: Database.Database, whereClause: string, orderC
       s.resume_last_verified,
       s.resume_last_probe_status,
       s.startup_completed_at,
-      b.attachment_type as binding_attachment_type,
+      ${rexSeats ? `CASE WHEN b.tmux_session IS NOT NULL AND NOT ${notRexSeat("b.tmux_session")} THEN 'rex' ELSE b.attachment_type END` : "b.attachment_type"} as binding_attachment_type,
       b.id as binding_id,
       b.tmux_pane as binding_tmux_pane
     FROM nodes n

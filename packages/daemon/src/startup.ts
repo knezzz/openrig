@@ -1,3 +1,4 @@
+import { notRexSeat } from "./adapters/sqlite-rex-seat-store.js";
 import { HookBridge } from "./domain/hook-bridge.js";
 import { durableNodeExecutable } from "./domain/durable-node-executable.js";
 import { ompSeatLocation } from "./domain/omp-seat-location.js";
@@ -700,11 +701,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     persist: dbPath !== ":memory:",
     registeredSessions: (db.prepare(`
       SELECT DISTINCT tmux_session AS name FROM bindings
-      WHERE COALESCE(attachment_type, 'tmux') = 'tmux' AND tmux_session IS NOT NULL
+      WHERE COALESCE(attachment_type, 'tmux') = 'tmux' AND tmux_session IS NOT NULL AND ${notRexSeat("tmux_session")}
       UNION SELECT s.session_name AS name FROM sessions s
       WHERE s.id = (SELECT latest.id FROM sessions latest WHERE latest.node_id = s.node_id
         ORDER BY datetime(latest.created_at) DESC, latest.rowid DESC LIMIT 1)
-        AND s.status <> 'exited'
+        AND s.status <> 'exited' AND ${notRexSeat("s.session_name")}
     `).all() as Array<{ name: string }>).map(row => row.name).filter(Boolean),
   });
   if (tmuxSelection?.note) console.warn(`[tmux] ${tmuxSelection.note}`);
