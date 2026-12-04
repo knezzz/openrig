@@ -39,9 +39,10 @@ describe("createRexResolver", () => {
     expect(asked).toEqual([0, 30_000]);
   });
 
-  it("copies the shared hooks, never the tmux server's reachability hooks", () => {
+  it("copies the shared hooks, never the tmux server's reachability hooks nor the guard (the router attaches it)", () => {
     const rex = setup(["unix:///rex.sock"]).resolver.get() as unknown as Record<string, unknown>;
-    expect(rex).toMatchObject({ deliveryGuard: "guard", launchEnvironment: "env" });
+    expect(rex).toMatchObject({ launchEnvironment: "env" });
+    expect(rex.deliveryGuard).toBeUndefined();
     expect(rex.serverObserver).toBeUndefined();
     expect(rex.serverEpoch).toBeUndefined();
   });
@@ -51,5 +52,18 @@ describe("rexDefaultServer", () => {
   it("uses OPENRIG_REX_SERVER when set, without asking Rex", async () => {
     const { rexDefaultServer } = await import("../src/adapters/rex-resolver.js");
     expect(rexDefaultServer({ OPENRIG_REX_SERVER: " unix:///tmp/proof/rex.sock " })).toBe("unix:///tmp/proof/rex.sock");
+  });
+});
+
+describe("createRexResolver with recorded seats", () => {
+  it("names the server the seats were created on first, so they are reached there even when whoami fails (R3)", () => {
+    const made: string[] = [];
+    const resolver = createRexResolver({
+      store: new MemoryRexSeatStore(), hooksFrom: {} as SeatMultiplexer,
+      recordedServer: () => "unix:///seats.sock", defaultServer: () => null,
+      make: (server) => { made.push(server); return { server } as unknown as SeatMultiplexer; },
+    });
+    expect(resolver.get()).toMatchObject({ server: "unix:///seats.sock" });
+    expect(made).toEqual(["unix:///seats.sock"]);
   });
 });

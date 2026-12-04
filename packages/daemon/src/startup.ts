@@ -725,7 +725,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Seats live on tmux or, with terminal.multiplexer = rex, on the person's default Rex server. Callers hold one
   // router; while no seat is in Rex it is tmux unchanged, and Rex is only asked for once a seat needs it.
   const rexSeatStore = new SqliteRexSeatStore(db);
-  const rexResolver = createRexResolver({ store: rexSeatStore, hooksFrom: tmuxOnly });
+  const rexResolver = createRexResolver({ store: rexSeatStore, hooksFrom: tmuxOnly, recordedServer: () => rexSeatStore.recordedServer() });
   const tmuxAdapter = createRoutingMultiplexer({
     tmux: tmuxOnly, rex: rexResolver.get, rexMade: rexResolver.made,
     isRexTarget: (target) => target.startsWith("block:") || rexSeatStore.holds(target),
