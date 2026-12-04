@@ -52,11 +52,12 @@ describe("createRoutingMultiplexer", () => {
       "rex.swapRuntimeSwitchPanes([object Object])", "rex.seatProcessLimitsNotApplied(node-1)"]);
   });
 
-  it("puts new seats where the setting says, and refuses Rex when Rex isn't available", async () => {
+  it("puts new seats where the setting says, and answers not-ok (never throws) when Rex isn't available", async () => {
     const { mux, calls } = setup({ setting: "rex" });
     await mux.createSession("new@r");
     expect(calls).toEqual(["rex.createSession(new@r)"]);
-    expect(() => setup({ setting: "rex", rexAvailable: false }).mux.createSession("new@r")).toThrow(/Rex isn't available/);
+    expect(await setup({ setting: "rex", rexAvailable: false }).mux.createSession("new@r"))
+      .toMatchObject({ ok: false, message: expect.stringContaining("Rex isn't available") });
   });
 
   it("keeps OS and tmux-server calls on tmux", async () => {
@@ -89,25 +90,71 @@ describe("createRoutingMultiplexer", () => {
     expect(await stage!("tmux@r", "secret")).toBeNull();
   });
 
-  it("doesn't make the Rex multiplexer to answer a hook tmux lacks", () => {
+  it("always offers Rex-only capabilities, and a tmux seat answers null without Rex being made", async () => {
     let asked = 0;
     const calls: string[] = [];
     const mux = createRoutingMultiplexer({
       tmux: fake("tmux", calls), rex: () => { asked += 1; return fake("rex", calls); }, rexMade: () => null,
       isRexTarget: () => false, anyRex: () => false, forNewSeats: () => "tmux",
     });
-    expect((mux as unknown as Record<string, unknown>).respawnRefusal).toBeUndefined();
+    expect(await mux.respawnRefusal!("tmux@r")).toBeNull();
+    expect((mux as unknown as Record<string, unknown>).someAbsentHook).toBeUndefined();
     expect(asked).toBe(0);
   });
 
-  it("gives the delivery guard and daemon hooks to both multiplexers, and closes both", async () => {
+  it("gives the delivery guard to both multiplexers, and closes both", async () => {
     const { mux, calls, tmux, rex } = setup({ rexSeats: ["rex@r"] });
-    const guard = { id: "g" } as unknown as NonNullable<SeatMultiplexer["deliveryGuard"]>;
+    const guard = { attachInputInspection: () => undefined } as unknown as NonNullable<SeatMultiplexer["deliveryGuard"]>;
     mux.deliveryGuard = guard;
     expect(tmux.deliveryGuard).toBe(guard);
     expect(rex.deliveryGuard).toBe(guard);
     expect(mux.deliveryGuard).toBe(guard);
     await mux.closeControlClient();
     expect(calls).toEqual(["tmux.closeControlClient()", "rex.closeControlClient()"]);
+  });
+
+  // Slice 5 review, finding 1: the guard keeps ONE set of input callbacks, and each multiplexer's setter attaches its
+  // own. Making Rex after the guard was set must not hand tmux seats to Rex's callbacks.
+  it("keeps each seat's guard callbacks on its own multiplexer, even when Rex is made after the guard", async () => {
+    const calls: string[] = [];
+    const attachingFake = (label: string) => {
+      const m = fake(label, calls) as unknown as Record<string, unknown>;
+      let held: unknown;
+      Object.defineProperty(m, "deliveryGuard", {
+        get: () => held,
+        set: (g: { attachInputInspection: (...cbs: unknown[]) => void } | undefined) => {
+          held = g;
+          g?.attachInputInspection(async () => `${label}-inspect`, async () => `${label}-absent`, async () => `${label}-activity`, async () => `${label}-leave`);
+        },
+      });
+      return m as unknown as SeatMultiplexer;
+    };
+    const tmux = attachingFake("tmux");
+    let rex: SeatMultiplexer | null = null;
+    const seats = new Set(["rex@r"]);
+    const mux = createRoutingMultiplexer({
+      tmux, rex: () => (rex ??= attachingFake("rex")), rexMade: () => rex,
+      isRexTarget: (t) => seats.has(t), anyRex: () => true, forNewSeats: () => "tmux",
+    });
+    let attached: Array<(t: unknown) => Promise<unknown>> = [];
+    const guard = { attachInputInspection: (...cbs: Array<(t: unknown) => Promise<unknown>>) => { attached = cbs; } };
+    mux.deliveryGuard = guard as unknown as NonNullable<SeatMultiplexer["deliveryGuard"]>;
+    expect(rex).toBeNull(); // setting the guard doesn't make Rex
+    const tmuxSeat = { session: "tmux@r", pane: "%5" };
+    const rexSeat = { session: "rex@r" };
+    expect(await Promise.all(attached.map((cb) => cb(tmuxSeat)))).toEqual(["tmux-inspect", "tmux-absent", "tmux-activity", "tmux-leave"]);
+    expect(await Promise.all(attached.map((cb) => cb(rexSeat)))).toEqual(["rex-inspect", "rex-absent", "rex-activity", "rex-leave"]);
+    // Rex now made: tmux seats still answer from tmux.
+    expect(await Promise.all(attached.map((cb) => cb(tmuxSeat)))).toEqual(["tmux-inspect", "tmux-absent", "tmux-activity", "tmux-leave"]);
+  });
+
+  it("answers a Rex seat's guard questions safely while Rex is unavailable: input unknown, not absent", async () => {
+    const calls: string[] = [];
+    const mux = createRoutingMultiplexer({
+      tmux: fake("tmux", calls), rex: () => null, isRexTarget: (t) => t === "rex@r", anyRex: () => true, forNewSeats: () => "tmux",
+    });
+    let attached: Array<(t: unknown) => Promise<unknown>> = [];
+    mux.deliveryGuard = { attachInputInspection: (...cbs: Array<(t: unknown) => Promise<unknown>>) => { attached = cbs; } } as unknown as NonNullable<SeatMultiplexer["deliveryGuard"]>;
+    expect(await Promise.all(attached.map((cb) => cb({ session: "rex@r" })))).toEqual([null, false, null, undefined]);
   });
 });

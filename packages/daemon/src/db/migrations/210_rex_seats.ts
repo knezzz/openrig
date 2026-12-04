@@ -14,7 +14,8 @@ export const rexSeatsSchema: Migration = {
       root_pid INTEGER NOT NULL,
       root_start TEXT NOT NULL,
       env TEXT NOT NULL DEFAULT '{}',
-      options TEXT NOT NULL DEFAULT '{}'
+      options TEXT NOT NULL DEFAULT '{}',
+      server TEXT
     );
   `,
 };

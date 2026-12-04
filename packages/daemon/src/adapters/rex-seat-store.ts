@@ -27,6 +27,8 @@ export interface RexSeatRecord {
   readonly env: Readonly<Record<string, string>>;
   /** Session options callers set (`@rigged_*`, claim keys) in place of tmux's session options. */
   readonly options: Readonly<Record<string, string>>;
+  /** The Rex server the seat was created on (R3), so it is still named when `rex whoami` can't answer. */
+  readonly server?: string;
 }
 
 export interface RexSeatStore {

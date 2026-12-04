@@ -158,6 +158,7 @@ export class RexMultiplexer implements SeatMultiplexer {
 
   private readonly transport: RexTransport;
   private readonly store: RexSeatStore;
+  private readonly server: string;
   private readonly fileOps: TmuxFileOps;
   private readonly processStart: (pid: number) => Promise<string | null>;
   private inputGuard?: SeatDeliveryGuard;
@@ -168,6 +169,7 @@ export class RexMultiplexer implements SeatMultiplexer {
   constructor(opts: RexMultiplexerOptions) {
     const server = opts.server?.trim();
     if (!server) throw new Error("RexMultiplexer needs the Rex server's socket: it never falls back to the default server.");
+    this.server = server;
     this.transport = opts.transport ?? createRexCliTransport({
       env: { ...process.env, REX_SERVER: server },
       ...(opts.binary ? { binary: () => opts.binary! } : {}),
@@ -467,7 +469,7 @@ export class RexMultiplexer implements SeatMultiplexer {
       const rootStart = typeof rootPid === "number" ? await this.processStart(rootPid) : null;
       if (typeof rootPid !== "number" || !rootStart) throw new Error("the new block's root process could not be read");
       this.store.put({ session: name, sessionId, blockId, instanceId: String(status["instance_id"]), rootPid, rootStart,
-        env: Object.fromEntries(Object.entries(env).filter(([key]) => !isTmuxCredentialEnvKey(key))), options: {} });
+        env: Object.fromEntries(Object.entries(env).filter(([key]) => !isTmuxCredentialEnvKey(key))), options: {}, server: this.server });
       return { ok: true };
     } catch (error) {
       if (sessionId) await this.request("session.destroy", { session_id: sessionId }).catch(() => {});

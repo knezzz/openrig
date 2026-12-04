@@ -50,7 +50,10 @@ describe("SqliteRexSeatStore", () => {
     db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_pane) VALUES ('b1', 'n1', 'dev-impl@my-rig', '%7')").run();
     db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_pane) VALUES ('b2', 'n2', 'tmux@my-rig', '%8')").run();
     expect(store.any()).toBe(false);
-    store.put(record());
+    expect(store.recordedServer()).toBeNull();
+    store.put(record({ server: "unix:///rex.sock" }));
+    expect(store.get("dev-impl@my-rig")?.server).toBe("unix:///rex.sock");
+    expect(store.recordedServer()).toBe("unix:///rex.sock");
     expect(store.any()).toBe(true);
     for (const t of ["dev-impl@my-rig", "=dev-impl@my-rig", "dev-impl@my-rig:0", "block:1", "n1", "%7"]) expect(store.holds(t), t).toBe(true);
     for (const t of ["tmux@my-rig", "n2", "%8", "block:2"]) expect(store.holds(t), t).toBe(false);

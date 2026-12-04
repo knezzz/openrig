@@ -11,6 +11,8 @@ export interface RexResolverOptions {
   hooksFrom: SeatMultiplexer;
   /** The person's default Rex server's address, or null when Rex isn't installed or the server doesn't answer. */
   defaultServer?: () => string | null;
+  /** The server existing Rex seats were created on: they are reached there even when `rex whoami` can't answer. */
+  recordedServer?: () => string | null;
   make?: (server: string) => SeatMultiplexer;
   now?: () => number;
 }
@@ -44,10 +46,11 @@ export function createRexResolver(opts: RexResolverOptions): { get: () => SeatMu
   let missedAt = -Infinity;
   const get = (): SeatMultiplexer | null => {
     if (rex || now() - missedAt < RETRY_MS) return rex;
-    const server = defaultServer();
+    // shortcut: one Rex server per daemon (the recorded one wins); seats on two servers need one multiplexer each.
+    const server = opts.recordedServer?.() ?? defaultServer();
     if (!server) { missedAt = now(); return null; }
     rex = make(server);
-    for (const hook of SHARED_HOOKS) {
+    for (const hook of SHARED_HOOKS) { // deliveryGuard is not among them: the router attaches it (one set of callbacks)
       const value = (opts.hooksFrom as unknown as Record<string, unknown>)[hook];
       if (value !== undefined) (rex as unknown as Record<string, unknown>)[hook] = value;
     }
