@@ -139,6 +139,33 @@ describe.skipIf(!hasRex)("RexMultiplexer on an isolated Rex server", () => {
     expect(await mux.createSession(seat)).toMatchObject({ ok: false, code: "duplicate_session" });
   });
 
+  it("a live seat stays present when the daemon's time zone or locale changes (R2 start time)", async () => {
+    fresh();
+    const seat = await create();
+    const saved = { TZ: process.env.TZ, LC_ALL: process.env.LC_ALL };
+    try {
+      process.env.TZ = "Asia/Tokyo";
+      process.env.LC_ALL = "de_DE.UTF-8";
+      expect(await mux.probeSession(seat)).toEqual({ state: "present" });
+      expect(await mux.getPanePid(seat)).toBe(store.get(seat)!.rootPid);
+    } finally {
+      for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    }
+  });
+
+  it("a start time that can't be read is unknown, never 'replaced'", async () => {
+    let unreadable = false;
+    const real = (await import("../src/adapters/rex-multiplexer.js")).processStartTime;
+    store = new MemoryRexSeatStore();
+    mux = new RexMultiplexer({ server: server.socket, store, binary: REX, processStart: pid => unreadable ? Promise.resolve(null) : real(pid) });
+    const seat = await create();
+    unreadable = true;
+    await expect(mux.probeSession(seat)).rejects.toThrow(/start time/);
+    const sent = await mux.sendText(seat, "x");
+    expect(sent).toMatchObject({ ok: false });
+    expect(sent).not.toMatchObject({ code: "replaced_after_restore" });
+  });
+
   it("types text and Enter into the seat's shell, and captures the result", async () => {
     fresh();
     const seat = await create();
@@ -262,6 +289,7 @@ describe.skipIf(!hasRex)("RexMultiplexer with restore on (R1 canary, R2 restore)
     expect(await mux.sendKeys(seat, ["Enter"])).toMatchObject({ ok: false, code: "replaced_after_restore" });
     expect(await mux.getPanePid(seat)).toBeNull();
     expect(await mux.signalPaneProcess(seat, "TERM")).toMatchObject({ ok: false, code: "replaced_after_restore" });
+    expect(await mux.resizeWindow(seat, 100, 30)).toMatchObject({ ok: false, code: "replaced_after_restore" });
     expect(await mux.killSession(seat)).toEqual({ ok: true });
     expect(() => rexApi(server.socket, "session.view", { session_id: before.sessionId })).toThrow();
   });
