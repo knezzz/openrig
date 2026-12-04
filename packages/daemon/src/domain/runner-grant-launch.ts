@@ -15,9 +15,10 @@ export interface RunnerGrantLaunch {
 }
 export type RunnerGrantIssuer = (binding: NodeBinding, runtime: string, runId: string, runner: number) => Promise<RunnerGrantLaunch>;
 
-/** A multiplexer with no private environment channel (Rex, gap-map R1) stages a secret for a running shell as a one-shot
- *  0600 file instead, and returns its path. */
-export interface ShellSecretStager { stageShellSecret(value: string): Promise<string> }
+/** A multiplexer with no private environment channel (Rex, gap-map R1) stages a secret for a seat's running shell as a
+ *  one-shot 0600 file instead, and returns its path; null means the seat keeps tmux's environment channel (a router
+ *  answers per seat). */
+export interface ShellSecretStager { stageShellSecret(session: string, value: string): Promise<string | null> }
 
 /** Shared by actual Pi/community launch owners. The token crosses only tmux's private environment channel, or, on a
  * multiplexer that stages secrets as files, a one-shot 0600 file; the typed command carries an unpredictable environment
@@ -45,12 +46,12 @@ export function runnerGrantIssuer(db: Database.Database,
     const key = `OPENRIG_RUN_GRANT_${grant.grantId.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}`;
     let file: string | undefined;
     try {
-      if (tmux.stageShellSecret) file = await tmux.stageShellSecret(grant.token);
-      else await tmux.setSessionEnv(session, key, grant.token);
+      file = (await tmux.stageShellSecret?.(session, grant.token)) ?? undefined;
+      if (!file) await tmux.setSessionEnv(session, key, grant.token);
     } catch {
       try { grants.revoke({ grantId: grant.grantId }, "credential_distribution_failed"); }
       finally {
-        try { if (!tmux.stageShellSecret) await tmux.unsetSessionEnv(session, key); } catch { /* private write may have succeeded before failing */ }
+        try { if (!file) await tmux.unsetSessionEnv(session, key); } catch { /* private write may have succeeded before failing */ }
       }
       throw new Error("Runner credential distribution failed; no runner started.");
     }

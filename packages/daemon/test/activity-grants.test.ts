@@ -347,7 +347,7 @@ describe("actual run grants", () => {
     const setSessionEnv = vi.fn(async () => {});
     let file = "";
     const begin = runnerGrantIssuer(f.db, { getPanePid: async () => 101, setSessionEnv, unsetSessionEnv: async () => {},
-      stageShellSecret: async value => { file = join(dir, "openrig-grant-test"); writeFileSync(file, value, { mode: 0o600, flag: "wx" }); return file; } });
+      stageShellSecret: async (_session: string, value: string) => { file = join(dir, "openrig-grant-test"); writeFileSync(file, value, { mode: 0o600, flag: "wx" }); return file; } });
     const launch = await begin({ nodeId: f.node.id, tmuxSession: "dev-guest@guest-rig", tmuxPane: "%1" } as never, "synth", "run-1", 1);
     expect(setSessionEnv).not.toHaveBeenCalled();
     const token = readFileSync(file, "utf8");
@@ -363,13 +363,24 @@ describe("actual run grants", () => {
     await launch.finish(false);
   });
 
+  it("a stager that answers null for a seat keeps tmux's environment channel for it", async () => {
+    const f = run();
+    const setSessionEnv = vi.fn(async () => {});
+    const begin = runnerGrantIssuer(f.db, { getPanePid: async () => 101, setSessionEnv, unsetSessionEnv: async () => {},
+      stageShellSecret: async () => null });
+    const launch = await begin({ nodeId: f.node.id, tmuxSession: "dev-guest@guest-rig", tmuxPane: "%1" } as never, "synth", "run-t", 1);
+    expect(setSessionEnv).toHaveBeenCalledTimes(1);
+    expect(launch.wrap("true")).toContain("tmux show-environment");
+    await launch.finish(false);
+  });
+
   it("on a multiplexer that stages secrets as files, the runner gets the grant and the file is gone", async () => {
     const f = run(), dir = mkdtempSync(join(tmpdir(), "grant-file-"));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     let file = "", token = "";
     const begin = runnerGrantIssuer(f.db, { getPanePid: async () => 101, setSessionEnv: async () => { throw new Error("no env channel"); },
       unsetSessionEnv: async () => {},
-      stageShellSecret: async value => { token = value; file = join(dir, "openrig-grant-ok"); writeFileSync(file, value, { mode: 0o600, flag: "wx" }); return file; } });
+      stageShellSecret: async (_session: string, value: string) => { token = value; file = join(dir, "openrig-grant-ok"); writeFileSync(file, value, { mode: 0o600, flag: "wx" }); return file; } });
     const launch = await begin({ nodeId: f.node.id, tmuxSession: "dev-guest@guest-rig", tmuxPane: "%1" } as never, "synth", "run-2", 1);
     const program = `printf '%s' "$OPENRIG_ACTIVITY_HOOK_TOKEN|$OPENRIG_RUN_ID"`;
     const result = spawnSync("/bin/sh", ["-xc", launch.wrap(`/bin/sh -c ${shellQuote(program)}`)], { encoding: "utf8", env: { ...process.env, PATH: process.env.PATH } });

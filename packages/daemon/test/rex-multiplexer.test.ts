@@ -82,6 +82,15 @@ describe("RexMultiplexer: refusals that need no server", () => {
     expect(() => new RexMultiplexer({ server: "  ", store: new MemoryRexSeatStore() })).toThrow(/socket/);
   });
 
+  it("stages a shell secret as a one-shot 0600 file in OpenRig's staging dir", async () => {
+    const mux = new RexMultiplexer({ server: "unix:///nonexistent/rex.sock", store: new MemoryRexSeatStore(), binary: REX });
+    const path = await mux.stageShellSecret("seat@rig", "oag_test");
+    try {
+      expect(fs.statSync(path).mode & 0o777).toBe(0o600);
+      expect(fs.readFileSync(path, "utf8")).toBe("oag_test");
+    } finally { fs.rmSync(path, { force: true }); }
+  });
+
   it("refuses a limited seat's fresh launch, and a recovery goes on with the warning", async () => {
     const mux = new RexMultiplexer({ server: "unix:///nonexistent/rex.sock", store: new MemoryRexSeatStore(), binary: REX });
     mux.seatProcessLimits = () => ({ tasksMax: 64 });
