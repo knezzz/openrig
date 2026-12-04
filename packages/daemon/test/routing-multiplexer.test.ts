@@ -89,6 +89,17 @@ describe("createRoutingMultiplexer", () => {
     expect(await stage!("tmux@r", "secret")).toBeNull();
   });
 
+  it("doesn't make the Rex multiplexer to answer a hook tmux lacks", () => {
+    let asked = 0;
+    const calls: string[] = [];
+    const mux = createRoutingMultiplexer({
+      tmux: fake("tmux", calls), rex: () => { asked += 1; return fake("rex", calls); }, rexMade: () => null,
+      isRexTarget: () => false, anyRex: () => false, forNewSeats: () => "tmux",
+    });
+    expect((mux as unknown as Record<string, unknown>).respawnRefusal).toBeUndefined();
+    expect(asked).toBe(0);
+  });
+
   it("gives the delivery guard and daemon hooks to both multiplexers, and closes both", async () => {
     const { mux, calls, tmux, rex } = setup({ rexSeats: ["rex@r"] });
     const guard = { id: "g" } as unknown as NonNullable<SeatMultiplexer["deliveryGuard"]>;
