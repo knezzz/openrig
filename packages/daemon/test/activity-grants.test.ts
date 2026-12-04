@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { shellQuote } from "../src/adapters/shell-quote.js";
@@ -336,6 +336,52 @@ describe("actual run grants", () => {
     expect(result.stderr).not.toContain(token);
     expect(result.stderr).toContain("using existing install-token reporting");
     await launch.finish(false);
+  });
+
+  it.each(["read", "bad token"] as const)("on a multiplexer that stages secrets as files, the wrap reads and removes a one-shot 0600 file, never tmux (Rex, R1); %s failure falls back", async failure => {
+    const f = run(), dir = mkdtempSync(join(tmpdir(), "grant-file-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    // No tmux on PATH: a wrap that still called it would fail to the fallback.
+    writeFileSync(join(dir, "tmux"), "#!/bin/sh\nexit 97\n");
+    chmodSync(join(dir, "tmux"), 0o700);
+    const setSessionEnv = vi.fn(async () => {});
+    let file = "";
+    const begin = runnerGrantIssuer(f.db, { getPanePid: async () => 101, setSessionEnv, unsetSessionEnv: async () => {},
+      stageShellSecret: async value => { file = join(dir, "openrig-grant-test"); writeFileSync(file, value, { mode: 0o600, flag: "wx" }); return file; } });
+    const launch = await begin({ nodeId: f.node.id, tmuxSession: "dev-guest@guest-rig", tmuxPane: "%1" } as never, "synth", "run-1", 1);
+    expect(setSessionEnv).not.toHaveBeenCalled();
+    const token = readFileSync(file, "utf8");
+    expect(launch.wrap("true")).not.toContain(token);
+    if (failure === "read") rmSync(file);
+    else writeFileSync(file, "not-a-grant");
+    const program = `printf '%s' "$OPENRIG_ACTIVITY_HOOK_TOKEN|\${OPENRIG_RUN_ID-unset}"`;
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "legacy-install" };
+    const failed = spawnSync("/bin/sh", ["-c", launch.wrap(`/bin/sh -c ${shellQuote(program)}`)], { encoding: "utf8", env });
+    expect(failed.stdout).toBe("legacy-install|unset");
+    expect(failed.stderr).toContain("using existing install-token reporting");
+    expect(existsSync(file)).toBe(false);
+    await launch.finish(false);
+  });
+
+  it("on a multiplexer that stages secrets as files, the runner gets the grant and the file is gone", async () => {
+    const f = run(), dir = mkdtempSync(join(tmpdir(), "grant-file-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    let file = "", token = "";
+    const begin = runnerGrantIssuer(f.db, { getPanePid: async () => 101, setSessionEnv: async () => { throw new Error("no env channel"); },
+      unsetSessionEnv: async () => {},
+      stageShellSecret: async value => { token = value; file = join(dir, "openrig-grant-ok"); writeFileSync(file, value, { mode: 0o600, flag: "wx" }); return file; } });
+    const launch = await begin({ nodeId: f.node.id, tmuxSession: "dev-guest@guest-rig", tmuxPane: "%1" } as never, "synth", "run-2", 1);
+    const program = `printf '%s' "$OPENRIG_ACTIVITY_HOOK_TOKEN|$OPENRIG_RUN_ID"`;
+    const result = spawnSync("/bin/sh", ["-xc", launch.wrap(`/bin/sh -c ${shellQuote(program)}`)], { encoding: "utf8", env: { ...process.env, PATH: process.env.PATH } });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toBe(`${token}|run-2`);
+    expect(result.stderr).not.toContain(token);
+    expect(existsSync(file)).toBe(false);
+    // A launch that never ran its wrap leaves no file behind once finished.
+    const unused = await begin({ nodeId: f.node.id, tmuxSession: "dev-guest@guest-rig", tmuxPane: "%1" } as never, "synth", "run-3", 1);
+    expect(existsSync(file)).toBe(true);
+    await unused.finish(false);
+    expect(existsSync(file)).toBe(false);
   });
 
   it.each([false, true])("preserves an adopted grant when declaration is unavailable, without hiding positive replacement=%s", replaced => {
