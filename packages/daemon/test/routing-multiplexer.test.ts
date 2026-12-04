@@ -154,6 +154,18 @@ describe("createRoutingMultiplexer", () => {
     expect(await Promise.all(attached.map((cb) => cb(rexSeat)))).toEqual(["rex-inspect", "rex-absent", "rex-activity", "rex-leave"]);
   });
 
+  // Final proof: seat-identity-reconciler does Object.assign(Object.create(adapter), { getPanePid }). That must stay
+  // on the derived object, never overwrite tmux's own method (which then recursed through the router).
+  it("leaves an override assigned to an Object.create(router) on that object, not on tmux", async () => {
+    const { mux, tmux, calls } = setup({ rexSeats: ["rex@r"] });
+    const original = tmux.getPanePid;
+    const derived = Object.assign(Object.create(mux) as SeatMultiplexer, { getPanePid: async () => 7 });
+    expect(await derived.getPanePid("%0")).toBe(7);
+    expect(tmux.getPanePid).toBe(original);
+    await mux.sendText("tmux@r", "hi");
+    expect(calls).toEqual(["tmux.sendText(tmux@r)"]);
+  });
+
   it("answers a Rex seat's guard questions safely while Rex is unavailable: input unknown, not absent", async () => {
     const calls: string[] = [];
     const mux = createRoutingMultiplexer({
