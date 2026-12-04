@@ -94,10 +94,14 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
       if (name === "deliveryGuard") return opts.tmux.deliveryGuard;
       if (special[name]) return special[name];
       const own = (opts.tmux as unknown as Record<string, unknown>)[name];
-      if (typeof own !== "function") return own; // the daemon's optional hooks (launchEnvironment, …)
+      // A capability only Rex has (stageShellSecret) is still offered; a seat on tmux answers null for it, which
+      // callers read as "use the tmux path".
+      const rexOnly = own === undefined && typeof (opts.rex() as unknown as Record<string, unknown> | null)?.[name] === "function";
+      if (typeof own !== "function" && !rexOnly) return own; // the daemon's optional hooks (launchEnvironment, …)
       return (...args: unknown[]) => {
-        const mux = pick(name, args) as unknown as Record<string, Fn>;
-        return mux[name]!.apply(mux, args);
+        const mux = pick(name, args) as unknown as Record<string, Fn | undefined>;
+        const fn = mux[name];
+        return fn ? fn.apply(mux, args) : null;
       };
     },
     set(_target, name, value) {
