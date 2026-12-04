@@ -103,7 +103,8 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
       const own = (opts.tmux as unknown as Record<string, unknown>)[name];
       // A capability only Rex has (stageShellSecret) is still offered; a seat on tmux answers null for it, which
       // callers read as "use the tmux path".
-      const rexOnly = own === undefined && typeof (opts.rex() as unknown as Record<string, unknown> | null)?.[name] === "function";
+      // Only a Rex multiplexer already made is asked: reading an absent hook must not make tmux-only daemons call rex.
+      const rexOnly = own === undefined && typeof ((opts.rexMade ?? opts.rex)() as unknown as Record<string, unknown> | null)?.[name] === "function";
       if (typeof own !== "function" && !rexOnly) return own; // the daemon's optional hooks (launchEnvironment, …)
       return (...args: unknown[]) => {
         const mux = pick(name, args) as unknown as Record<string, Fn | undefined>;

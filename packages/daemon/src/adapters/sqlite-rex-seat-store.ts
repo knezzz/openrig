@@ -37,6 +37,15 @@ export class SqliteRexSeatStore implements RexSeatStore {
       .run(r.session, r.sessionId, r.blockId, r.instanceId, r.rootPid, r.rootStart, JSON.stringify(r.env), JSON.stringify(r.options));
   }
 
+  /** Whether `target` (a session as tmux spells it, "=name" or "name:0", a node id, a pane id or a block id) is a seat
+   *  placed in Rex. Guarded calls address a seat by its node id, so a session-name check alone would miss them. */
+  holds(target: string): boolean {
+    const session = target.replace(/^=/, "").split(":")[0]!;
+    return this.db.prepare(`SELECT 1 FROM rex_seats WHERE session = ? OR block_id = ?
+      OR session IN (SELECT tmux_session FROM bindings WHERE node_id = ? OR tmux_pane = ?) LIMIT 1`)
+      .get(session, target, target, target) !== undefined;
+  }
+
   /** Whether any seat is placed in Rex; while none is, the router sends every call to tmux. */
   any(): boolean {
     return this.db.prepare("SELECT 1 FROM rex_seats LIMIT 1").get() !== undefined;

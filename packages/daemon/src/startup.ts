@@ -728,7 +728,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const rexResolver = createRexResolver({ store: rexSeatStore, hooksFrom: tmuxOnly });
   const tmuxAdapter = createRoutingMultiplexer({
     tmux: tmuxOnly, rex: rexResolver.get, rexMade: rexResolver.made,
-    isRexTarget: (target) => target.startsWith("block:") || rexSeatStore.get(target.replace(/^=/, "").split(":")[0]!) !== undefined,
+    isRexTarget: (target) => target.startsWith("block:") || rexSeatStore.holds(target),
     anyRex: () => rexSeatStore.any(),
     forNewSeats: () => new ContextPackSettingsStore().resolveOne("terminal.multiplexer").value === "rex" ? "rex" : "tmux",
   });
