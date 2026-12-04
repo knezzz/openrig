@@ -5555,7 +5555,11 @@ export class SessionTransport {
     try {
       // Spent: no readable setup at all (no queue wait or sizing reads), so a long fan-out still returns in time.
       if (late()) return await asItIs(spent);
-      const window = (await this.tmuxAdapter.readWindow(sessionName, WINDOW_SIZE_PRIOR_OPTION).catch(() => null))?.id;
+      let windowless = false;
+      const window = (await this.tmuxAdapter.readWindow(sessionName, WINDOW_SIZE_PRIOR_OPTION)
+        .catch((error: { code?: unknown }) => { windowless = error?.code === "no_windows"; return null; }))?.id;
+      // A multiplexer without shared windows (Rex) sizes each pane itself: there is nothing to enlarge and give back.
+      if (!window && windowless) return await asItIs("this seat's multiplexer has no shared window to enlarge, so it was read at its own size");
       if (!window) return await asItIs("the window's sizing couldn't be read, so it couldn't be given back");
       const pin = await withWindowPin(window, async () => {
         const sizing = await readPinSizing(this.tmuxAdapter, window);

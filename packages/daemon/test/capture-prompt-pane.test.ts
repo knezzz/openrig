@@ -281,6 +281,16 @@ describe("rig capture --readable reads a small seat, then gives its window back"
     expect(tmux.restoreWindowOption).not.toHaveBeenCalled();
   });
 
+  it("a multiplexer without shared windows (Rex) reads the seat at its own size, and says so", async () => {
+    const { tmux, calls } = fakeTmux();
+    tmux.readWindow.mockRejectedValue(Object.assign(new Error("no shared window"), { code: "no_windows" }));
+    const result = await (await transportOver(tmux)).capture("review@rig", { readable: { width: 120, height: 40 } });
+    expect(result).toMatchObject({ ok: true, readable: { resized: false,
+      reason: "this seat's multiplexer has no shared window to enlarge, so it was read at its own size" } });
+    expect(calls).toEqual(["capture"]);
+    expect(tmux.resizeWindow).not.toHaveBeenCalled();
+  });
+
   it("a capture that doesn't ask resizes nothing", async () => {
     const { tmux, calls } = fakeTmux();
     const result = await (await transportOver(tmux)).capture("review@rig", { lines: 20 });
