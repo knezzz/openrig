@@ -18,7 +18,7 @@ import type { RigRepository } from "./rig-repository.js";
 import { storedPoolAdvisories } from "./seat-pool-spec.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import { probeShowsNoServer, problemText, type TmuxAdapter, type SessionProbe, type StopPhase, type SeatProcessLimitsNotice,
+import { probeShowsNoServer, problemText, type SessionProbe, type StopPhase, type SeatProcessLimitsNotice,
   type SeatProcessLimitsProblem } from "../adapters/tmux.js";
 import { shellQuote } from "../adapters/shell-quote.js";
 import { EFFORT_SHAPE, piThinkingValue } from "../adapters/pi-runner-protocol.js";
@@ -81,6 +81,7 @@ import { SnapshotRepository } from "./snapshot-repository.js";
 import { CheckpointStore } from "./checkpoint-store.js";
 import { applySelectedHome, readRuntimeHomeState, recordRuntimeHome, revertSelectedHome, RECORDABLE_HOME_RUNTIMES, type RecordRuntimeHomeResult, type RuntimeHomeRecordRef,
   type RuntimeHomeState, type SelectedHomePlan } from "./seat-runtime-home-record.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /**
  * S5 (OPR.0.5.4.7) — the seat-lifecycle verb surface: set-model, single-seat stop,
@@ -134,7 +135,7 @@ export interface SeatLifecycleDeps {
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   listProcesses?: NativeProcessLister;
   /** The OS process table, read before reopening a released seat's tmux server; injectable for tests. */
   readProcesses?: () => Promise<ProcessTableRow[]>;
@@ -437,7 +438,7 @@ export class SeatLifecycleService {
   private readonly rigRepo: RigRepository;
   private readonly sessionRegistry: SessionRegistry;
   private readonly eventBus: EventBus;
-  private readonly tmuxAdapter: TmuxAdapter;
+  private readonly tmuxAdapter: SeatMultiplexer;
   private readonly listProcesses?: NativeProcessLister;
   private readonly readProcesses: () => Promise<ProcessTableRow[]>;
   private readonly readProcessCensus: () => Promise<ProcessTableCensus>;
@@ -2150,7 +2151,7 @@ export class SeatLifecycleService {
       if ("code" in currentSession) return currentSession;
       // Without --stop, validation passed only for a pane that held just a shell. The pane observation since may have
       // seen a start, so prove it again right before the stop, and have the stop re-read the record at its effect.
-      let shellOnly: { selection: () => SeatRefusal | null; guard: NonNullable<TmuxAdapter["deliveryGuard"]>;
+      let shellOnly: { selection: () => SeatRefusal | null; guard: NonNullable<SeatMultiplexer["deliveryGuard"]>;
         prove: () => Promise<SeatRefusal | null> } | undefined;
       if (input.stop !== true) {
         if (!await this.holdsUnstartedShell(node.id, currentSession.id, this.sessionRegistry.getBindingForNode(node.id)?.tmuxPane)) {
@@ -2681,7 +2682,7 @@ export class SeatLifecycleService {
     reason: string,
     operator: string | null | undefined,
     recordStopIntent: boolean,
-    checked?: { selection: () => SeatRefusal | null; guard: NonNullable<TmuxAdapter["deliveryGuard"]>;
+    checked?: { selection: () => SeatRefusal | null; guard: NonNullable<SeatMultiplexer["deliveryGuard"]>;
       /** Fresh evidence observed right before each effect, after the adapter's own reads; the selection follows it. */
       prove?: () => Promise<SeatRefusal | null>;
       /** A seat pool's own stop: a request with no effect goes back whatever the row's status, while it carries this attempt. */

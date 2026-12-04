@@ -1,8 +1,8 @@
 import type Database from "better-sqlite3";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { ClaudeResumeRotation, NativeProcessLister } from "./native-process-lineage.js";
 import type { NativeResumeProbeEvidence } from "./native-resume-probe-evidence.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export type RunnerRecoveryFailureCode = "runner_missing" | "runner_identity_mismatch"
   | "runner_state_unavailable" | "runner_session_mismatch" | "runner_rpc_unavailable" | "runner_identity_unconfirmed";
@@ -18,7 +18,7 @@ export interface RecoveryEvidence {
 export interface RecoveryVerificationInput {
   db: Database.Database;
   sessionRegistry: SessionRegistry;
-  tmux: TmuxAdapter;
+  tmux: SeatMultiplexer;
   nodeId: string;
   sessionName: string;
   expectedResumeToken: string;

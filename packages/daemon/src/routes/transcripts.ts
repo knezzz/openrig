@@ -3,10 +3,10 @@ import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "../domain/rig-repository.js";
 import type { TranscriptIngestHealth, TranscriptStore } from "../domain/transcript-store.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { startTmuxTranscriptCapture } from "../domain/transcript-capture.js";
 import { redactTranscriptContent } from "../domain/transcript-redaction.js";
 import { TranscriptGrepTimeoutError } from "../domain/transcript-grep.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 interface SessionRow {
   node_id: string;
@@ -91,7 +91,7 @@ function resolveSessionToRig(
 async function tryStartCaptureForSession(
   db: Database.Database,
   transcriptStore: TranscriptStore,
-  tmuxAdapter: TmuxAdapter | undefined,
+  tmuxAdapter: SeatMultiplexer | undefined,
   rigName: string,
   nodeId: string,
   sessionName: string,
@@ -111,7 +111,7 @@ type RouteIngestHealth = TranscriptIngestHealth & { runtime: string | null };
 async function ensureTranscriptIngest(
   db: Database.Database,
   transcriptStore: TranscriptStore,
-  tmuxAdapter: TmuxAdapter | undefined,
+  tmuxAdapter: SeatMultiplexer | undefined,
   resolution: SessionResolution,
   sessionName: string,
 ): Promise<{ health: RouteIngestHealth; started: boolean }> {
@@ -160,7 +160,7 @@ export function transcriptRoutes(): Hono {
     const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
     const db = c.get("db" as never) as Database.Database;
     const rigRepo = c.get("rigRepo" as never) as RigRepository;
-    const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
+    const tmuxAdapter = c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined;
     let sessionName = c.req.param("session");
     const rawLines = parseInt(c.req.query("lines") ?? "50", 10);
     const lines = isNaN(rawLines) || rawLines < 1 ? 50 : rawLines;
@@ -209,7 +209,7 @@ export function transcriptRoutes(): Hono {
     const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
     const db = c.get("db" as never) as Database.Database;
     const rigRepo = c.get("rigRepo" as never) as RigRepository;
-    const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
+    const tmuxAdapter = c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined;
     let sessionName = c.req.param("session");
     const pattern = c.req.query("pattern");
 
@@ -290,7 +290,7 @@ export function transcriptRoutes(): Hono {
     const transcriptStore = c.get("transcriptStore" as never) as TranscriptStore;
     const db = c.get("db" as never) as Database.Database;
     const rigRepo = c.get("rigRepo" as never) as RigRepository;
-    const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
+    const tmuxAdapter = c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined;
     let sessionName = c.req.param("session");
 
     if (!transcriptStore?.enabled) {

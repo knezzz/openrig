@@ -12,13 +12,14 @@ import { BackgroundProcessEvidence, type BackgroundProcess } from "./background-
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
-import { probeShowsNoServer, type TmuxAdapter } from "../adapters/tmux.js";
+import { probeShowsNoServer } from "../adapters/tmux.js";
 import type { SeatIdentityVerdict } from "./types.js";
 import { SeatIdentityStore, SelfHostIdentityStore } from "./seat-identity-store.js";
 import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
 import { communityHarnessOf } from "./built-in-runtimes.js";
 import { sessionCommunityHarnessSelect, sessionCommunityRunnerSelect, recordedRunner } from "./session-registry.js";
 import { SettingsStore } from "./user-settings/settings-store.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /** Default identity-reconcile cadence: 5s. Process identity changes rarely
  *  (a seat's pane/process is stable for its whole life), and the check is
@@ -174,7 +175,7 @@ export function tmuxUnavailableIdentity(input: {
 
 export interface SeatIdentityReconcilerDeps {
   db: Database.Database;
-  tmux: Pick<TmuxAdapter, "listSessions" | "getPanePid" | "getPaneCommand"> & Partial<Pick<TmuxAdapter, "readAllPaneProcesses" | "listPanes" | "probeSession">>;
+  tmux: Pick<SeatMultiplexer, "listSessions" | "getPanePid" | "getPaneCommand"> & Partial<Pick<SeatMultiplexer, "readAllPaneProcesses" | "listPanes" | "probeSession">>;
   now?: () => Date;
   listProcesses?: NativeProcessLister;
   readProcessTableCensus?: () => Promise<RunnerProcessCensus>;

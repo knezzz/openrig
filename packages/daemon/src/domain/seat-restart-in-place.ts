@@ -5,7 +5,7 @@ import nodePath from "node:path";
 import { promisify } from "node:util";
 import Database from "better-sqlite3";
 import type BetterSqlite3 from "better-sqlite3";
-import { isStagedSendScriptPath, noticeLine, notAppliedNotice, type SeatProcessLimitsNotice, type TmuxAdapter } from "../adapters/tmux.js";
+import { isStagedSendScriptPath, noticeLine, notAppliedNotice, type SeatProcessLimitsNotice } from "../adapters/tmux.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import type { EventBus } from "./event-bus.js";
 import type { SessionRegistry } from "./session-registry.js";
@@ -27,6 +27,7 @@ import { launchDirEnv } from "./seat-launch-environment.js";
 import { readNativeProcessLaunch } from "./native-process-arguments.js";
 import { shellWords } from "../adapters/shell-quote.js";
 import { codexCredentialStore } from "./codex-auth.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -43,11 +44,11 @@ const execFileAsync = promisify(execFile);
  * leaves history intact. Timing is not evidence of either; both are NOT VERIFIED until measured natively.
  */
 
-export type InPlaceRestartTmux = Pick<TmuxAdapter,
+export type InPlaceRestartTmux = Pick<SeatMultiplexer,
   | "getPanePid" | "getPaneCommand" | "listPanes" | "getSessionEnv" | "signalPid" | "setRemainOnExit"
   | "signalPaneProcess" | "isPaneDead" | "respawnPane" | "getPaneLocalOption" | "restorePaneOption"
   | "capturePaneHistory" | "capturePaneHistoryParts">
-  & Partial<Pick<TmuxAdapter, "getDefaultShell" | "seatProcessLimitsSet" | "seatProcessLimitsNotApplied" | "seatProcessLimitsKeepPlan">>;
+  & Partial<Pick<SeatMultiplexer, "getDefaultShell" | "seatProcessLimitsSet" | "seatProcessLimitsNotApplied" | "seatProcessLimitsKeepPlan">>;
 
 /** The Codex runtime adapter's resume surface this operation reuses. */
 export interface InPlaceCodexLauncher {
@@ -1370,7 +1371,7 @@ export function restartHistory(db: BetterSqlite3.Database, nodeId: string, seenS
  *  can exit and leave the runtime it started). A link read in state `Z` (exited, not yet reaped) doesn't run, as in the
  *  restart's own wait and native lineage; a row with no state read (macOS's ps read carries none; Linux /proc does) keeps
  *  counting. An empty or failed process read is unknown. */
-export async function observeAfterStop(tmux: Pick<InPlaceRestartTmux, "listPanes"> & Partial<Pick<TmuxAdapter, "probeSession">>, listProcesses: () => NativeProcessRow[] | Promise<NativeProcessRow[]>,
+export async function observeAfterStop(tmux: Pick<InPlaceRestartTmux, "listPanes"> & Partial<Pick<SeatMultiplexer, "probeSession">>, listProcesses: () => NativeProcessRow[] | Promise<NativeProcessRow[]>,
   sessionName: string, pane: string, links: Array<{ pid: number; startedAt?: string | null }>):
   Promise<{ pane: "present" | "gone" | "unknown"; process: "running" | "partial" | "exited" | "unknown"; alive: number[] }> {
   let paneState: "present" | "gone" | "unknown";

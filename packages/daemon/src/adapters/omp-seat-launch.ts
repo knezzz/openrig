@@ -2,7 +2,6 @@
 
 import { randomUUID } from "node:crypto";
 import nodePath from "node:path";
-import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import type { OmpSeatLocation } from "../domain/omp-seat-location.js";
 import { observeOmpApprovalMode, type AppliedLaunchObservation } from "../domain/permission-drift.js";
@@ -10,6 +9,7 @@ import {
   OMP_LAUNCH_CONFIG, buildOmpLaunchCommand, buildPendingOmpSeatState, ompSeatPaths,
   parseOmpSeatState, type OmpSeatPaths, type OmpSeatState,
 } from "./omp-seat-protocol.js";
+import type { SeatMultiplexer } from "./multiplexer.js";
 
 /** The pane's foreground command while no agent runs in it. */
 export const OMP_SHELL_COMMANDS: ReadonlySet<string> = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "dash", "ksh"]);
@@ -32,7 +32,7 @@ export interface OmpLaunchFsOps {
 }
 
 export interface OmpSeatLauncherDeps {
-  tmux: TmuxAdapter;
+  tmux: SeatMultiplexer;
   fsOps: OmpLaunchFsOps;
   /** Root under which every OMP seat gets its own home. Typically <OPENRIG_HOME>/state/omp. */
   stateRoot: string;
@@ -77,7 +77,7 @@ export type OmpLaunchOutcome =
 
 export class OmpSeatLauncher {
   readonly stateRoot: string;
-  private readonly tmux: TmuxAdapter;
+  private readonly tmux: SeatMultiplexer;
   private readonly fs: OmpLaunchFsOps;
   private readonly deps: OmpSeatLauncherDeps;
   private readonly sleep: (ms: number) => Promise<void>;

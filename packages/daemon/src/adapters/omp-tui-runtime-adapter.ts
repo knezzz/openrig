@@ -14,11 +14,11 @@ import { isPerSeatRoleGuidance, perSeatRoleSkipWarning } from "../domain/managed
 import { writeManagedGuidanceBlock, type ManagedBlockRecords } from "../domain/managed-block-records.js";
 import { guidanceFileSharedByLink, lstatLinkInfo } from "../domain/restore-guidance.js";
 import { insideMissingFolder } from "../domain/cwd-resolution.js";
-import type { TmuxAdapter } from "./tmux.js";
 import { paneAtShell, type OmpLaunchFsOps, type OmpSeatLauncher } from "./omp-seat-launch.js";
 import { listNativeProcesses } from "../domain/native-process-lineage.js";
 import { ompProcessInPane, ompPluginDirName, type OmpSeatState } from "./omp-seat-protocol.js";
 import { insideSeatStorageFolder, seatSkillWriteRefusal } from "../domain/seat-skill-storage.js";
+import type { SeatMultiplexer } from "./multiplexer.js";
 
 
 export interface OmpAdapterFsOps extends OmpLaunchFsOps {
@@ -34,7 +34,7 @@ export interface OmpAdapterFsOps extends OmpLaunchFsOps {
 }
 
 export interface OmpTuiRuntimeAdapterDeps {
-  tmux: TmuxAdapter;
+  tmux: SeatMultiplexer;
   fsOps: OmpAdapterFsOps;
   /** The launch core, shared with the legacy resume adapter so both start OMP the same way. */
   launcher: OmpSeatLauncher;
@@ -49,7 +49,7 @@ const RESUME_TYPE = "omp_tui_session_file";
 
 export class OmpTuiRuntimeAdapter implements RuntimeAdapter {
   readonly runtime = "omp-tui" as const;
-  private readonly tmux: TmuxAdapter;
+  private readonly tmux: SeatMultiplexer;
   private readonly fs: OmpAdapterFsOps;
   private readonly launcher: OmpSeatLauncher;
   private readonly managedBlockRecords: ManagedBlockRecords | undefined;

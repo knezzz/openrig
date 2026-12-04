@@ -11,7 +11,6 @@
 //   for each request, and compares pid and start time. While the fence is pending a waiter is told to try again; one
 //   under another process, or naming no pid, is refused and exits.
 import { Hono, type Context } from "hono";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import { HOOK_BRIDGE_EXPIRE_MARGIN_SECONDS, HOOK_BRIDGE_TIMEOUT_SECONDS, HookBridgeError, UNATTRIBUTED_ACTOR, type HookBridge } from "../domain/hook-bridge.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
@@ -19,11 +18,12 @@ import { activityPrincipal, bindToGrant } from "./activity.js";
 import { hookPidOf, launchFenceVerdict, observeHookClaude } from "../domain/claude-launch-fence.js";
 import type { ClaudeLaunchedProcess, NativeProcessLister } from "../domain/native-process-lineage.js";
 import { transportSenderSession } from "./require-sender-identity.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export const hookBridgeRoutes = new Hono();
 
 const bridgeOf = (c: Context) => c.get("hookBridge" as never) as HookBridge | undefined;
-const guardOf = (c: Context) => (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
+const guardOf = (c: Context) => (c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined)?.deliveryGuard;
 
 function unavailable(c: Context) {
   return c.json({ ok: false, code: "hook_bridge_unavailable", error: "This daemon has no hook bridge." }, 503);
@@ -95,7 +95,7 @@ async function waiter(c: Context, pendingEvent?: "arm" | "prompt"): Promise<{ br
     if (hookPid !== null && fence) {
       const binding = registry.getBindingForNode(nodeId);
       const seen = await observeHookClaude({ hookPid, fence, paneTarget: binding?.tmuxPane ?? binding?.tmuxSession,
-        tmux: c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined });
+        tmux: c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined, listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined });
       observed = seen.nearest;
       const relaunch = seen.relaunch;
       if (relaunch) await guard.exclusive(nodeId, () => registry.adoptRelaunchedClaude(nodeId, relaunch));

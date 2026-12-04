@@ -1,5 +1,4 @@
 import type { Hono } from "hono";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { constantTimeEqual } from "../middleware/auth-bearer-token.js";
 import { resolvesToLocalHost } from "../domain/hosts/fanout-contract.js";
 import { REMOTE_TERMINAL_CLOSE, REMOTE_TERMINAL_OPEN_TIMEOUT_MS, remoteTerminalReach, type RemoteTerminalDeps } from "../domain/hosts/remote-terminal.js";
@@ -9,6 +8,7 @@ import {
   type TerminalSessionBroker,
   type TerminalSubscriber,
 } from "../terminal/TerminalSessionBroker.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 const MAX_EARLY_TERMINAL_FRAMES = 32;
 const MAX_EARLY_TERMINAL_FRAME_BYTES = 256 * 1024;
@@ -213,7 +213,7 @@ export function registerTerminalWs(
       return {
         async onOpen(_evt: unknown, ws: { send(data: string | Uint8Array): void; close(code: number, reason: string): void }) {
           if (shuttingDown) { closed = true; ws.close(1001, "daemon shutting down"); return; }
-          const tmux = c.get("tmuxAdapter") as TmuxAdapter | undefined;
+          const tmux = c.get("tmuxAdapter") as SeatMultiplexer | undefined;
           if (!tmux) { ws.close(1011, "tmux adapter unavailable"); return; }
           // Adapt the WebSocket to a broker subscriber. The broker owns the pipe,
           // the seed, the fanout, honest session-death close, and cleanup.

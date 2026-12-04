@@ -15,7 +15,6 @@ import type { RecoveryVerificationInput } from "../domain/runtime-recovery.js";
 
 import nodePath from "node:path";
 import { randomUUID } from "node:crypto";
-import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import { piTrust, yoloEnabled } from "./yolo-mode.js";
 import type {
@@ -36,6 +35,7 @@ import {
   PI_RUNNER_READY_MARKER, PI_RUNNER_ERROR_MARKER, PI_RUNNER_EXIT_MARKER,
   type PiRunnerState, type RunnerRuntime,
 } from "./pi-runner-protocol.js";
+import type { SeatMultiplexer } from "./multiplexer.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -55,7 +55,7 @@ export interface PiAdapterFsOps {
 }
 
 export interface PiRuntimeAdapterDeps {
-  tmux: TmuxAdapter;
+  tmux: SeatMultiplexer;
   runnerGrants?: RunnerGrantIssuer;
   seatLaunchEnvironment?: SeatLaunchEnvironment;
   fsOps: PiAdapterFsOps;
@@ -86,7 +86,7 @@ export interface PiRuntimeAdapterDeps {
 
 export class PiRuntimeAdapter implements RuntimeAdapter {
   readonly runtime: string = "pi";
-  protected tmux: TmuxAdapter;
+  protected tmux: SeatMultiplexer;
   protected runnerGrants?: RunnerGrantIssuer;
   protected seatLaunchEnvironment?: SeatLaunchEnvironment;
   protected fs: PiAdapterFsOps;

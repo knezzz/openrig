@@ -3,13 +3,13 @@ import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { QueueRepository } from "./queue-repository.js";
 import { findOtherSessionOwner } from "./session-owner.js";
 import { DeliveryGuardError } from "./seat-delivery-guard.js";
 import { resolveSeatKind, seatProcessOwner } from "./seat-kinds.js";
 import { isRosterReadyNotice, rosterReadyNoticeId } from "./roster-ready-notice.js";
 import { OPENRIG_SENDER } from "../lib/pane-envelope.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 type ClaimedSessionRow = {
   session_id: string;
@@ -159,7 +159,7 @@ interface RigLifecycleDeps {
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
   queueRepo: QueueRepository;
-  tmuxAdapter?: TmuxAdapter;
+  tmuxAdapter?: SeatMultiplexer;
 }
 
 export class RigLifecycleService {
@@ -169,7 +169,7 @@ export class RigLifecycleService {
   private readonly discoveryRepo: DiscoveryRepository;
   private readonly eventBus: EventBus;
   private readonly queueRepo: QueueRepository;
-  private readonly tmuxAdapter: TmuxAdapter | null;
+  private readonly tmuxAdapter: SeatMultiplexer | null;
 
   constructor(deps: RigLifecycleDeps) {
     if (deps.db !== deps.rigRepo.db) throw new Error("RigLifecycleService: rigRepo must share the same db handle");

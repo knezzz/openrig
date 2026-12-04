@@ -27,7 +27,7 @@ import { carriesDownSeatResumeSources, type SnapshotRepository } from "./snapsho
 import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
 import { NO_TERMINAL_LAUNCH_CODES, NOTHING_STOPPED_LAUNCH_CODES, type NodeLauncher } from "./node-launcher.js";
-import { noticeLine, type TmuxAdapter } from "../adapters/tmux.js";
+import { noticeLine } from "../adapters/tmux.js";
 import type { ClaudeResumeAdapter } from "../adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../adapters/codex-resume.js";
 import { seatRuntimeHome } from "./seat-runtime-home.js";
@@ -132,6 +132,7 @@ import { seatLaunchAdditionsForLaunch, systemPromptPendingNoteForNode, type Seat
 import { resolveSeatKind, seatProcessOwner } from "./seat-kinds.js";
 import { readRestorePoolState } from "./seat-pool-slots.js";
 import { stopBeforeStart } from "./seat-stop-before-start.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
@@ -281,7 +282,7 @@ export interface RestoreOrchestratorDeps {
   snapshotCapture: SnapshotCapture;
   checkpointStore: CheckpointStore;
   nodeLauncher: NodeLauncher;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   claudeResume: ClaudeResumeAdapter;
   codexResume: CodexResumeAdapter;
   /** OPR.0.4.6.PI1 FR-6 — optional so older wiring/tests keep working; a Pi
@@ -368,7 +369,7 @@ export class RestoreOrchestrator {
   private snapshotRepo: SnapshotRepository;
   private snapshotCapture: SnapshotCapture;
   private nodeLauncher: NodeLauncher;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatMultiplexer;
   private claudeResume: ClaudeResumeAdapter;
   private codexResume: CodexResumeAdapter;
   private piResume: PiResumeAdapter | null;

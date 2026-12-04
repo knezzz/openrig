@@ -11,7 +11,6 @@ import type { RunnerGrantLaunch } from "../domain/runner-grant-launch.js";
 
 import { setTimeout as sleep } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
-import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import type { ResumeResult } from "./claude-resume.js";
 import { piTrust, yoloEnabled } from "./yolo-mode.js";
@@ -19,6 +18,7 @@ import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, type RunnerRuntime, type PiRunnerLaunchOpts,
 } from "./pi-runner-protocol.js";
 import { observePiResourceTrust, observeOmpApprovalMode } from "../domain/permission-drift.js";
+import type { SeatMultiplexer } from "./multiplexer.js";
 
 export { type ResumeResult };
 
@@ -55,7 +55,7 @@ export class PiResumeAdapter {
   /** Operator-facing name in resume messages; Pi keeps main's wording. */
   private get label(): string { return this.runtime === "pi" ? "Pi" : "OMP"; }
   constructor(
-    private tmux: TmuxAdapter,
+    private tmux: SeatMultiplexer,
     private fs: PiResumeFsOps,
     private paths: { stateRoot: string; runnerEntryPath: string },
     private options: PiResumeOptions = {},

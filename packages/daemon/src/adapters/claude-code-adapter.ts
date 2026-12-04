@@ -9,7 +9,6 @@ import nodePath from "node:path";
 import fs from "node:fs";
 import type { SeatIdentityVerdict } from "../domain/types.js";
 import { createHash, randomUUID } from "node:crypto";
-import type { TmuxAdapter } from "./tmux.js";
 import { WRAPPED_CLAUDE_LOOKUP_REFUSAL, type SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import { claudePostureFlag, claudeClassicRendererEnvPrefix } from "./yolo-mode.js";
 import type {
@@ -41,6 +40,7 @@ import type { OwnedSettingSelection } from "../domain/claude-restart-compose.js"
 import { contextCollectorPath, contextUsageDirectory, providerUsageDirectory } from "../domain/telemetry-state-paths.js";
 import { seatLaunchAdditionArgs, seatLaunchAdditionShellArgs } from "../domain/seat-launch-additions.js";
 import { recordUnchangedSeatSkillFollowing, recordSeatSkillFollowing, recordSeatSkillWrite, seatPluginSkillsLossNote, seatProjectionComplete, seatSkillWriteRefusal } from "../domain/seat-skill-storage.js";
+import type { SeatMultiplexer } from "./multiplexer.js";
 
 export interface ClaudeAdapterFsOps {
   readFile(path: string): string;
@@ -144,7 +144,7 @@ export type SharedLegacyCollectorCheck = (cwd: string, path: string, nodeId?: st
  */
 export class ClaudeCodeAdapter implements RuntimeAdapter {
   readonly runtime = "claude-code";
-  private tmux: TmuxAdapter;
+  private tmux: SeatMultiplexer;
   private seatLaunchEnvironment?: SeatLaunchEnvironment;
   private fs: ClaudeAdapterFsOps;
   private sessionIdFactory: () => string;
@@ -172,7 +172,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private managedBlockRecords: ManagedBlockRecords | undefined;
 
   constructor(deps: {
-    tmux: TmuxAdapter;
+    tmux: SeatMultiplexer;
     seatLaunchEnvironment?: SeatLaunchEnvironment;
     fsOps: ClaudeAdapterFsOps;
     sessionIdFactory?: () => string;

@@ -1,4 +1,4 @@
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /** How many of the pane's last non-blank lines a failed launch quotes, and how much of each line. */
 const TAIL_LINES = 5;
@@ -14,7 +14,7 @@ const LINE_CHARS = 160;
  * no launch was staged for the target (an inline launch included), or the script is gone.
  */
 export async function describeUnrunLaunch(
-  tmux: Partial<Pick<TmuxAdapter, "stagedLaunchUnread" | "capturePaneContent">>,
+  tmux: Partial<Pick<SeatMultiplexer, "stagedLaunchUnread" | "capturePaneContent">>,
   target: string | null | undefined,
   pane?: string | null,
 ): Promise<string | undefined> {

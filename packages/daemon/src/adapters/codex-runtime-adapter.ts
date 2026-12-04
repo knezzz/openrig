@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from "node:util";
 import Database from "better-sqlite3";
 import { readNativeProcessLaunches } from "../domain/native-process-arguments.js";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
-import { isMissingTmuxServer, type TmuxAdapter } from "./tmux.js";
+import { isMissingTmuxServer } from "./tmux.js";
 import { tmuxAttachCommand } from "./tmux-server.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import { codexPostureArg } from "./yolo-mode.js";
@@ -81,6 +81,7 @@ import { recordUnchangedSeatSkillFollowing, recordSeatSkillFollowing, recordSeat
 import { codexPluginContentHash, planOwnedCodexContentApproval, readOwnedCodexApproval, recordOwnedCodexApproval, type OwnedApproval } from "../domain/codex-owned-plugin-trust.js";
 import { findTomlTable, opensTomlTable, parseTomlRoot, tomlArrayTableHeaderPath, tomlDefines, tomlTableHeaderPath } from "../domain/toml-tables.js";
 import type { CodexConfigChanges } from "../domain/codex-config-changes.js";
+import type { SeatMultiplexer } from "./multiplexer.js";
 
 // Shared by all probes of ONE launch, never reset by a delayed screen or an
 // ambiguous transport result. A separately requested launch gets a new attempt.
@@ -165,7 +166,7 @@ const RESUME_EXTENDED_SLEEP_MS = 500;
  */
 export class CodexRuntimeAdapter implements RuntimeAdapter {
   readonly runtime = "codex";
-  private tmux: TmuxAdapter;
+  private tmux: SeatMultiplexer;
   private seatLaunchEnvironment?: SeatLaunchEnvironment;
   private fs: CodexAdapterFsOps;
   private listProcesses: () => CodexProcess[] | Promise<CodexProcess[]>;
@@ -239,7 +240,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
   /** Build the Codex launch adapter with injectable filesystem, process, and CLI seams for isolated checks. */
   constructor(deps: {
-    tmux: TmuxAdapter;
+    tmux: SeatMultiplexer;
     seatLaunchEnvironment?: SeatLaunchEnvironment;
     fsOps: CodexAdapterFsOps;
     listProcesses?: () => CodexProcess[] | Promise<CodexProcess[]>;
@@ -2541,7 +2542,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
       // #1524 (b): with a conversation to prove, no capture starts at or after the deadline, and one that ends after it
       // isn't used (a capture already started isn't cancelled: its second read may still run, its value discarded).
-      let paneCommand: Awaited<ReturnType<TmuxAdapter["getPaneCommand"]>>;
+      let paneCommand: Awaited<ReturnType<SeatMultiplexer["getPaneCommand"]>>;
       let paneContent: string;
       if (resumeToken) {
         const captured = await this.beforeResumeDeadline(async () =>

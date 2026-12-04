@@ -3,11 +3,11 @@ import { join, posix } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ProjectionPlan } from "./projection-planner.js";
 import type { NodeBinding, ProjectionResult, ResolvedStartupFile, StartupDeliveryResult, HarnessLaunchResult, ReadinessResult } from "./runtime-adapter.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { shellQuote } from "../adapters/shell-quote.js";
 import { EnvironmentPlatform, EnvironmentError, regularBytes, sha256, type ProjectionFile, type ProjectionReceipt } from "./environment-platform.js";
 import { EnvironmentLifecycle, type EnvironmentCheckpoint } from "./environment-lifecycle.js";
 import { OpenShellDriver } from "../adapters/openshell-driver.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export type EnvironmentActivity = (input: { nodeId: string; generation: string; seat: string; guestBaseUrl: string }) =>
   Promise<{ grantId: string; env: Record<string, string> }>;
@@ -148,7 +148,7 @@ export class EnvironmentStartup {
       return { ready: true };
     } catch (error) { return { ready: false, code: "harness_not_running", reason: `Environment worker is not ready: ${(error as Error).message}` }; }
   }
-  async launch(binding: NodeBinding, opts: { resumeToken?: string; resumeType?: string; forkSource?: unknown; firstInputText?: string; beforeNativeDispatch?: () => boolean }, tmux: Pick<TmuxAdapter, "sendShellCommand">): Promise<HarnessLaunchResult> {
+  async launch(binding: NodeBinding, opts: { resumeToken?: string; resumeType?: string; forkSource?: unknown; firstInputText?: string; beforeNativeDispatch?: () => boolean }, tmux: Pick<SeatMultiplexer, "sendShellCommand">): Promise<HarnessLaunchResult> {
     if (opts.forkSource) return { ok: false, recovery: "attention_required", error: "Environment fork is unsupported; no fresh conversation was started." };
     const checkpoint = this.retainedResume(binding, opts);
     const selected = this.selected(binding), generation = binding.launchGeneration!;

@@ -15,7 +15,6 @@
 
 import nodePath from "node:path";
 import { randomUUID } from "node:crypto";
-import type { TmuxAdapter } from "./tmux.js";
 import { yoloEnabled, type ResolvedLaunchPosture } from "./yolo-mode.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
@@ -30,6 +29,7 @@ import {
   stubSeatSidecarPath, buildStubRunnerCommand, parseStubRunnerState,
   type StubRunnerState,
 } from "./stub-runner-protocol.js";
+import type { SeatMultiplexer } from "./multiplexer.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -42,7 +42,7 @@ export interface StubAdapterFsOps {
 }
 
 export interface StubRuntimeAdapterDeps {
-  tmux: TmuxAdapter;
+  tmux: SeatMultiplexer;
   /** Real filesystem operations. Absent in minimal/hermetic test constructions —
    *  the adapter then falls back to an in-memory launch record for readiness and
    *  performs NO real filesystem writes (so a `cwd: "."` binding never pollutes
@@ -72,7 +72,7 @@ interface StubLaunchRecord {
 
 export class StubRuntimeAdapter implements RuntimeAdapter {
   readonly runtime: string;
-  private tmux: TmuxAdapter;
+  private tmux: SeatMultiplexer;
   private fsOps?: StubAdapterFsOps;
   private runnerEntryPath?: string;
   private sleep: (ms: number) => Promise<void>;

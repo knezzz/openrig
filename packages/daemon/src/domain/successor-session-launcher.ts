@@ -4,7 +4,7 @@ import { SEAT_ENV_KEYS_VAR, diffSeatEnvKeys, parseSeatEnvKeys, seatEnvLaunchVars
 import { SEAT_NODE_ENV, SEAT_PROJECT_DIR_ENV } from "./claude-core-plugin-env.js";
 import { durableNodeExecutable } from "./durable-node-executable.js";
 import { launchDirEnv, recordSeatFolderEnvInSession, seatFolderEnvWarning } from "./seat-launch-environment.js";
-import type { PaneTerminal, SeatEnvironmentReconciliation, TmuxAdapter } from "../adapters/tmux.js";
+import type { PaneTerminal, SeatEnvironmentReconciliation } from "../adapters/tmux.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { RuntimeHint } from "./discovery-types.js";
 import type { RuntimeAdapter, NodeBinding, ReadinessResult, ForkSource } from "./runtime-adapter.js";
@@ -19,6 +19,7 @@ import { describeUnrunLaunch, withUnrunLaunch } from "./unrun-launch.js";
 import { SettingsStore } from "./user-settings/settings-store.js";
 import { terminatePaneInPlace, type PaneTerminationResult } from "./pane-cutover.js";
 import type { NativeProcessLister } from "./native-process-lineage.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /**
  * OPR.0.4.3.04 — the explicit successor-creation seam for the seat-handover
@@ -162,7 +163,7 @@ export type SuccessorLaunchResult =
     };
 
 export class SuccessorSessionLauncher {
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatMultiplexer;
   private discoveryRepo: DiscoveryRepository;
   private sessionEnv: Record<string, string | undefined>;
   private runtimeSessionEnv: Record<string, Record<string, string | undefined>>;
@@ -177,7 +178,7 @@ export class SuccessorSessionLauncher {
   private listProcesses: NativeProcessLister | undefined;
 
   constructor(
-    tmuxAdapter: TmuxAdapter,
+    tmuxAdapter: SeatMultiplexer,
     discoveryRepo: DiscoveryRepository,
     opts: {
       sessionEnv?: Record<string, string | undefined>;

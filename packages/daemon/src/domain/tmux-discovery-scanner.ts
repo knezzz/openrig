@@ -1,4 +1,4 @@
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /** A single pane observed during a scan */
 export interface ScannedPane {
@@ -22,9 +22,9 @@ export interface ScanResult {
  * tmux CLI strings in domain code.
  */
 export class TmuxDiscoveryScanner {
-  private tmux: TmuxAdapter;
+  private tmux: SeatMultiplexer;
 
-  constructor(deps: { tmuxAdapter: TmuxAdapter }) {
+  constructor(deps: { tmuxAdapter: SeatMultiplexer }) {
     this.tmux = deps.tmuxAdapter;
   }
 

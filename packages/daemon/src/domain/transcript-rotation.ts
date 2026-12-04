@@ -15,8 +15,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
-import { CAPTURE_BATCH, type TmuxAdapter } from "../adapters/tmux.js";
+import { CAPTURE_BATCH } from "../adapters/tmux.js";
 import { SettingsStore } from "./user-settings/settings-store.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export interface TranscriptRotationOptions {
   /** Trailing line count to capture each tick. */
@@ -74,10 +75,10 @@ interface CaptureStats {
 }
 const captureStats = new Map<string, CaptureStats>();
 type WindowHint = { activity: number; size?: string };
-let activitySnapshots = new WeakMap<TmuxAdapter, { at: number; pending: boolean; result: Promise<Map<string, WindowHint> | null> }>();
+let activitySnapshots = new WeakMap<SeatMultiplexer, { at: number; pending: boolean; result: Promise<Map<string, WindowHint> | null> }>();
 
 /** One shared window read per cadence: with readAllSessionWindows the size comes along at no extra call. */
-function readWindowHints(adapter: TmuxAdapter): Promise<Map<string, WindowHint> | null> {
+function readWindowHints(adapter: SeatMultiplexer): Promise<Map<string, WindowHint> | null> {
   if (typeof adapter.readAllSessionWindows === "function") return adapter.readAllSessionWindows();
   return adapter.readAllSessionWindowActivity().then((m) => m && new Map([...m].map(([s, activity]) => [s, { activity }])));
 }
@@ -85,7 +86,7 @@ function readWindowHints(adapter: TmuxAdapter): Promise<Map<string, WindowHint> 
 /** The window listing every reader of this adapter shares: one list-windows in flight at a time, reused while under a
  *  cadence old. `fresh` asks for a listing that starts now; while an older one is still running it gets null instead.
  *  A reader past the 1 s deadline gets null and captures; the pending listing stays owned until its child exits. */
-export function windowSnapshot(adapter: TmuxAdapter, cadence: number, fresh = false): Promise<Map<string, WindowHint> | null> {
+export function windowSnapshot(adapter: SeatMultiplexer, cadence: number, fresh = false): Promise<Map<string, WindowHint> | null> {
   let snapshot = activitySnapshots.get(adapter);
   if (snapshot?.pending && fresh) return Promise.resolve(null);
   if (!snapshot || (!snapshot.pending && (fresh || Date.now() - snapshot.at >= Math.min(cadence, 1000)))) {
@@ -106,7 +107,7 @@ export function windowSnapshot(adapter: TmuxAdapter, cadence: number, fresh = fa
   return snapshot.result;
 }
 
-async function activityHint(adapter: TmuxAdapter, session: string, cadence: number): Promise<WindowHint | undefined> {
+async function activityHint(adapter: SeatMultiplexer, session: string, cadence: number): Promise<WindowHint | undefined> {
   if (typeof adapter.readAllSessionWindowActivity !== "function") return undefined;
   return (await windowSnapshot(adapter, cadence))?.get(session);
 }
@@ -139,11 +140,11 @@ interface CaptureRequest { sessionName: string; isCurrent: () => boolean; resolv
 // torn down (a stopped or removed seat stops at once, see wireTranscriptCaptureStops). They read per target,
 // one fork that fails alone, instead of failing their chunk's chain every round. One that captures again rejoins.
 let unlistedSessions = new Set<string>();
-let pendingCaptures = new Map<TmuxAdapter, Map<number, CaptureRequest[]>>();
+let pendingCaptures = new Map<SeatMultiplexer, Map<number, CaptureRequest[]>>();
 
 /** Queue a capture until the microtasks queued now have run. Ticks that share one timer and one activity-hint promise
  *  reach this point in the same microtask round, so their captures share one batch; a later one gets its own. */
-function captureSoon(adapter: TmuxAdapter, sessionName: string, lines: number, isCurrent: () => boolean): Promise<string | null> {
+function captureSoon(adapter: SeatMultiplexer, sessionName: string, lines: number, isCurrent: () => boolean): Promise<string | null> {
   // The batch lists sessions by name, so pane, window and `session:window` targets read per target.
   if (typeof adapter.capturePanesContent !== "function" || /^[%@$]\d+$/.test(sessionName) || sessionName.includes(":")) {
     return Promise.resolve().then(() => adapter.capturePaneContent(sessionName, lines));
@@ -176,7 +177,7 @@ function flushCaptures(): void {
 }
 
 /** One chained call, with a listing beside it. A session the batch left out reads per target. */
-async function captureBatch(adapter: TmuxAdapter, lines: number, requests: CaptureRequest[]): Promise<void> {
+async function captureBatch(adapter: SeatMultiplexer, lines: number, requests: CaptureRequest[]): Promise<void> {
   const perTarget = (r: CaptureRequest) => Promise.resolve().then(() => adapter.capturePaneContent(r.sessionName, lines)).then(r.resolve, () => r.resolve(null));
   if (requests.length === 1) return void perTarget(requests[0]!);
   const panes = await Promise.resolve().then(() => adapter.capturePanesContent(requests.map((r) => r.sessionName), lines)).catch(() => null);
@@ -239,7 +240,7 @@ export function getLastCheckedAt(sessionName: string): number | undefined {
  *  first tick fires immediately unless an old capture for this session is
  *  still pending; replacement then waits for a scheduled tick after it settles. */
 export function startTranscriptRotation(
-  tmuxAdapter: TmuxAdapter,
+  tmuxAdapter: SeatMultiplexer,
   sessionName: string,
   outputPath: string,
   opts: TranscriptRotationOptions,

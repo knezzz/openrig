@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import type { TmuxAdapter, TmuxPane } from "../adapters/tmux.js";
+import type { TmuxPane } from "../adapters/tmux.js";
 import type { NativeResumeProbeResult } from "./native-resume-probe.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 const GEOMETRY_TIMEOUT_MS = 250;
 
@@ -23,7 +24,7 @@ export interface NativeResumeProbeEvidence {
 export async function resumeProbeEvidence(
   probe: NativeResumeProbeResult,
   content: string,
-  tmux: Pick<TmuxAdapter, "listPanes">,
+  tmux: Pick<SeatMultiplexer, "listPanes">,
   target: string,
 ): Promise<NativeResumeProbeEvidence> {
   let columns: number | null = null;

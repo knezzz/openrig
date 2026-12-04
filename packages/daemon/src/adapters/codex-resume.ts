@@ -2,7 +2,6 @@ import { codexTeamWorkspaceArg, type PrepareCodexSeatFolder, type PrepareCodexTe
 import type { CodexGitAddDirResolver } from "../domain/codex-git-add-dirs.js";
 import { operationalLaunchArg } from "./kernel-authority.js";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import type { ResumeResult } from "./claude-resume.js";
 import { assessNativeResumeProbe, buildCodexResumeCore, codexNonLoginShellArg } from "../domain/native-resume-probe.js";
@@ -15,6 +14,7 @@ import { codexMemberLaunch, withSeatGitDirs, type CodexMemberPermissions } from 
 import { codexPolicyWarning, resolveCodexFilesystemHome, verifyCodexFilesystemPolicy, type CodexFilesystemVerifier } from "../domain/codex-filesystem-preflight.js";
 import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/codex-daemon-support.js";
 import { codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/codex-network-default.js";
+import type { SeatMultiplexer } from "./multiplexer.js";
 
 const CODEX_TYPES = new Set(["codex_id", "codex_last"]);
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
@@ -53,7 +53,7 @@ interface CodexResumeOptions {
 
 export class CodexResumeAdapter {
   constructor(
-    private tmux: TmuxAdapter,
+    private tmux: SeatMultiplexer,
     private options: CodexResumeOptions = {}
   ) {}
 

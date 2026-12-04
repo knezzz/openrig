@@ -4,12 +4,12 @@ import { accessSync, closeSync, constants, mkdirSync, openSync, readFileSync, re
 import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { shellQuote } from "../adapters/shell-quote.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import type { CodexRigReachPaths } from "./codex-member-permissions.js";
 import { SEAT_NODE_ENV, SEAT_PROJECT_DIR_ENV } from "./claude-core-plugin-env.js";
 import { durableNodeExecutable, homebrewNodeExecutable } from "./durable-node-executable.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 // Explicit public launch metadata, not a prefix/denylist over credential names.
 // Provider keys and OPENRIG_ACTIVITY_HOOK_TOKEN keep their non-typed channel.
@@ -41,7 +41,7 @@ export const SEAT_FOLDER_ENV_NAMES = [SEAT_LAUNCH_DIR_ENV, SEAT_PROJECT_DIR_ENV,
  *  session, so without this a later bare respawn (a Codex restart in place) or a new pane in the session would start
  *  from an earlier launch's folder. Called after the old process has ended, right before the respawn. Every name is
  *  tried; the names that couldn't be updated are returned for the caller's warning, and never fail the launch. */
-export async function recordSeatFolderEnvInSession(tmux: Pick<TmuxAdapter, "setSessionEnv" | "unsetSessionEnv">,
+export async function recordSeatFolderEnvInSession(tmux: Pick<SeatMultiplexer, "setSessionEnv" | "unsetSessionEnv">,
   session: string, launchEnv: Readonly<Record<string, string | undefined>>): Promise<string[]> {
   const failed: string[] = [];
   for (const name of SEAT_FOLDER_ENV_NAMES) {
@@ -177,7 +177,7 @@ export const WRAPPED_CLAUDE_LOOKUP_REFUSAL = (kind: "function" | "alias"): strin
   `OpenRig: claude is a shell ${kind} here, and a launch_wrapper needs claude to be an executable file; no agent started.`;
 
 export class SeatLaunchEnvironment {
-  constructor(private readonly tmux: TmuxAdapter,
+  constructor(private readonly tmux: SeatMultiplexer,
     private readonly sessionEnv: Readonly<Record<string, string | undefined>>,
     private readonly daemonCwd: string,
     private readonly cliPath?: string,

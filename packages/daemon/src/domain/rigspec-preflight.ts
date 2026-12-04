@@ -1,7 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { ExecFn } from "../adapters/tmux.js";
 import { RIG_LOGIN_PATH_CHECK, runtimeProbeFailure, runtimeProbeTimeout } from "../adapters/preflight-exec.js";
 import { piVersionNotice } from "../adapters/pi-readiness.js";
@@ -29,7 +28,7 @@ export function unverifiedModelWarning(seat: string, model: string): string {
 
 interface RigSpecPreflightDeps {
   rigRepo: RigRepository;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   exec: ExecFn;
   cmuxExec: ExecFn;
 }
@@ -38,7 +37,7 @@ interface RigSpecPreflightDeps {
 export class RigSpecPreflight {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatMultiplexer;
   private exec: ExecFn;
   private cmuxExec: ExecFn;
 
@@ -178,6 +177,7 @@ import {
   resolvePermissionPolicyRefValue,
   type ResolvedPolicyAttachment,
 } from "./permission-policy/policy-ref.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 // Slice 51-01 (OPR.0.5.1.1): `stub` is a first-class runtime (the deterministic node-script fake harness
 // through the real orchestrator) — admitted at the modern-pod preflight gate alongside the real runtimes.

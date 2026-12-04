@@ -1,10 +1,10 @@
 import type Database from "better-sqlite3";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { resolveCurrentSessionAddress } from "./session-registry.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { verifyCodexPaneProcess, type NativeProcessLister } from "./native-process-lineage.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import type { StructuralObservation } from "./seat-structural-activity-service.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export interface HookReviewObservation {
   destination: string;
@@ -33,7 +33,7 @@ export function cachedHookReviewCandidates(deps: {
  * startup error, generic attention flag or scrollback can start an alert. */
 export function makeKernelHookReviewReader(deps: {
   db: Database.Database;
-  tmux: Pick<TmuxAdapter, "listPanes" | "readAllPaneProcesses" | "capturePaneScreen" | "getPanePid">;
+  tmux: Pick<SeatMultiplexer, "listPanes" | "readAllPaneProcesses" | "capturePaneScreen" | "getPanePid">;
   listProcesses?: NativeProcessLister;
   now?: () => Date;
 }): (destinations?: readonly string[]) => Promise<HookReviewObservation[]> {

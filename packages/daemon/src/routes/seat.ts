@@ -6,7 +6,6 @@ import type { RigRepository } from "../domain/rig-repository.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import type { DiscoveryRepository } from "../domain/discovery-repository.js";
 import type { EventBus } from "../domain/event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { observeClaudePaneStartedAt } from "../domain/native-process-lineage.js";
 import { SeatStatusService } from "../domain/seat-status-service.js";
 import { SeatHandoverService } from "../domain/seat-handover-service.js";
@@ -27,6 +26,8 @@ import { transportSenderSession } from "./require-sender-identity.js";
 import type { SessionTransport } from "../domain/session-transport.js";
 import { DeliveryGuardError, UNATTRIBUTED_GUARD_ACTOR } from "../domain/seat-delivery-guard.js";
 import { PERMISSIONS_DENY } from "../domain/runner-permissions.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
+import type { TmuxAdapter } from "../adapters/tmux.js";
 
 export const seatRoutes = new Hono();
 
@@ -45,7 +46,7 @@ seatRoutes.post("/set-input-route/:seatRef", async c => {
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (!body || !["typed", "native"].includes(String(body.route)) || typeof body.reason !== "string" || !body.reason.trim())
     return c.json({ error: "Supply typed or native route and a reason." }, 400);
-  const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
+  const guard = (c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined)?.deliveryGuard;
   const repo = c.get("rigRepo" as never) as RigRepository;
   if (!guard) return c.json({ error: "Delivery guard unavailable." }, 503);
   try {
@@ -76,7 +77,7 @@ seatRoutes.post("/command/:seatRef", async c => {
       || typeof named.nativeTurnId !== "string" || !named.nativeTurnId || named.nativeTurnId.length > 1024)
       return c.json({ error: "Supply requestId and exact target {runId,nativeTurnId}." }, 400);
     const channel = c.get("runnerChannel" as never) as RunnerChannel | undefined;
-    const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
+    const guard = (c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined)?.deliveryGuard;
     if (!channel || !guard) return c.json({ error: "Native cancellation unavailable." }, 503);
     try {
       const target = guard.target(c.req.param("seatRef"));
@@ -103,7 +104,7 @@ seatRoutes.post("/command/:seatRef", async c => {
 });
 
 seatRoutes.get("/command/:seatRef", c => {
-  const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
+  const guard = (c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined)?.deliveryGuard;
   if (!guard) return c.json({ error: "Delivery guard unavailable." }, 503);
   try {
     const target = guard.target(c.req.param("seatRef"));
@@ -117,7 +118,7 @@ seatRoutes.get("/command/:seatRef", c => {
 
 // S09 is an independent delivery preference, never a lifecycle or permission change.
 seatRoutes.post("/set-typing-guard/:seatRef", async c => {
-  const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter).deliveryGuard;
+  const guard = (c.get("tmuxAdapter" as never) as SeatMultiplexer).deliveryGuard;
   if (!guard) return c.json({ error: "Delivery guard unavailable" }, 503);
   const body = await c.req.json<Record<string, unknown>>().catch(() => null);
   if (!body || typeof body.reason !== "string" || !body.reason.trim()
@@ -145,7 +146,7 @@ seatRoutes.post("/set-typing-guard/:seatRef", async c => {
 });
 
 seatRoutes.get("/held-messages/:seatRef", c => {
-  const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter).deliveryGuard;
+  const guard = (c.get("tmuxAdapter" as never) as SeatMultiplexer).deliveryGuard;
   if (!guard) return c.json({ error: "Delivery guard unavailable" }, 503);
   try {
     const target = guard.target(c.req.param("seatRef"));
@@ -168,7 +169,7 @@ seatRoutes.get("/held-messages/:seatRef", c => {
 });
 
 seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
-  const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter).deliveryGuard;
+  const guard = (c.get("tmuxAdapter" as never) as SeatMultiplexer).deliveryGuard;
   if (!guard) return c.json({ error: "Delivery guard unavailable" }, 503);
   const body = await c.req.json<Record<string, unknown>>();
   // The transport alone names the actor; an ordinary terminal has no seat identity (#3587).
@@ -191,7 +192,7 @@ seatRoutes.get("/status/:seatRef", async (c) => {
   const result = service.getStatus(c.req.param("seatRef")!);
 
   if (result.ok) {
-    const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
+    const guard = (c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined)?.deliveryGuard;
     const target = guard?.maybeTarget(c.req.param("seatRef")!);
     const node = rigRepo.getRig(result.status.rig_id)?.nodes.find((candidate) => candidate.logicalId === result.status.logical_id);
     const nodeId = node?.id;
@@ -204,7 +205,7 @@ seatRoutes.get("/status/:seatRef", async (c) => {
     let limitsError: string | undefined;
     try { limits = nodeId ? rigRepo.getNodeProcessLimits(nodeId) : undefined; }
     catch (error) { limitsError = (error as Error).message; }
-    const tmux = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
+    const tmux = c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined;
     const running = result.status.session_status === "running";
     const pane = node?.binding?.tmuxPane ?? null;
     const readTarget = pane ?? result.status.current_occupant;
@@ -243,7 +244,7 @@ seatRoutes.get("/status/node/:nodeId", (c) => {
     seatActivity: c.get("seatActivityService" as never) as import("../domain/seat-activity-service.js").SeatActivityService | undefined,
     compactionEnforcer: c.get("compactionEnforcer" as never) as ClaudeCompactionEnforcer | undefined }).getStatusByNodeId(nodeId);
   if (!result.ok) return c.json(result, result.code === "seat_ref_required" ? 400 : 404);
-  const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
+  const guard = (c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined)?.deliveryGuard;
   const runtimeSwitch = runtimeSwitchSummary(rigRepo.db, { nodeId });
   return c.json({ ...result.status, node_id: nodeId, contract: "seat-node.v1",
     supported_actions: ["set-permissions", "set-policy", "set-model", "set-effort"],
@@ -261,7 +262,7 @@ function handoverDeps(c: Context): ConstructorParameters<typeof SeatHandoverServ
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     discoveryRepo: c.get("discoveryRepo" as never) as DiscoveryRepository,
     eventBus: c.get("eventBus" as never) as EventBus,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
+    tmuxAdapter: c.get("tmuxAdapter" as never) as SeatMultiplexer,
     sessionEnv: (c.get("sessionEnv" as never) as Record<string, string | undefined> | undefined) ?? undefined,
     runtimeSessionEnv: (c.get("runtimeSessionEnv" as never) as Record<string, Record<string, string | undefined>> | undefined) ?? undefined,
     // B1 — launch a fresh successor into a live agent via the runtime adapters.
@@ -274,7 +275,7 @@ function handoverDeps(c: Context): ConstructorParameters<typeof SeatHandoverServ
     contextUsageStore: (c.get("contextUsageStore" as never) as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["contextUsageStore"]) ?? undefined,
     resumeTokenCapturer: (c.get("resumeMetadataRefresher" as never) as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["resumeTokenCapturer"]) ?? undefined,
     // #421 — the pane's current Claude process start time, so capture skips an older sidecar.
-    claudeProcessStartedAt: (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: c.get("tmuxAdapter" as never) as TmuxAdapter }),
+    claudeProcessStartedAt: (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: c.get("tmuxAdapter" as never) as SeatMultiplexer }),
     // Wire the predecessor-recap resolver so the successor boot packet fires
     // with a bounded from-record recap. Reuses the full ContextUsageStore from context (readAndNormalize
     // = claude transcript_path; readCodexAndNormalize = codex rollout_path) + a resume-token lookup for
@@ -496,7 +497,7 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
     rigRepo,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     eventBus: c.get("eventBus" as never) as EventBus,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
+    tmuxAdapter: c.get("tmuxAdapter" as never) as SeatMultiplexer,
     nodeLauncher: c.get("nodeLauncher" as never) as import("../domain/node-launcher.js").NodeLauncher,
     startupOrchestrator: (c.get("startupOrchestrator" as never) as import("../domain/startup-orchestrator.js").StartupOrchestrator | undefined) ?? undefined,
     inspectStartupActions: (rigId, nodeId) => (c.get("podInstantiator" as never) as import("../domain/rigspec-instantiator.js").PodRigInstantiator).inspectStartupActions(rigId, nodeId),

@@ -7,7 +7,6 @@ import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { isClaudeResumeType } from "../adapters/claude-resume.js";
 import type { StartupAction, StartupProofSelection, StartupFailureStage } from "./types.js";
 import type {
@@ -46,6 +45,7 @@ import { heldMessagesNotice } from "./outbox-handler.js";
 import { keptGuidanceSeatLine } from "./restore-guidance.js";
 import { seatNativeRecord, type SessionRecap } from "./native-session-history.js";
 import { buildFreshRecapPacket, recapFromRecord } from "./predecessor-recap-resolver.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 // Why a startup prompt's submission could not be confirmed, as told to the operator when the
 // proof line is held back.
@@ -302,7 +302,7 @@ interface StartupOrchestratorDeps {
   db: Database.Database;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   /** Read file content for concrete-hint resolution. */
   readFile?: (path: string) => string;
   /** Sleep between paste and submit for tmux-driven TUIs. */
@@ -342,7 +342,7 @@ export class StartupOrchestrator {
   readonly db: Database.Database;
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatMultiplexer;
   private sleep: (ms: number) => Promise<void>;
   private appliedLaunchStore: AppliedLaunchObservationStore;
   private sessionTransport: SessionTransport;
@@ -1784,7 +1784,7 @@ export class StartupOrchestrator {
       && input.plan.entries.some((e) => e.category === "runtime_resource" && e.resourceType === "claude_activity_hooks")) {
       try { promptSubmit = this.watchPromptSubmit(input.nodeId, tmuxSession); } catch { /* the single look */ }
     }
-    let submitResult: Awaited<ReturnType<TmuxAdapter["sendKeys"]>>;
+    let submitResult: Awaited<ReturnType<SeatMultiplexer["sendKeys"]>>;
     try {
       submitResult = await this.tmuxAdapter.sendKeys(tmuxSession, ["Enter"]);
     } catch (error) {
