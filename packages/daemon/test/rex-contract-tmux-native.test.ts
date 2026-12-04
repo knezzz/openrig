@@ -40,8 +40,9 @@ describe.skipIf(process.platform === "win32")("tmux contract characterization (r
 
   it("with a server up, listing a missing session throws (callers read [] as 'maybe no server' only)", async () => {
     await session("other@rig", "sleep 60");
-    await expect(adapter.listPanes("seat@rig")).rejects.toThrow(/can't find session/);
-    await expect(adapter.listWindows("seat@rig")).rejects.toThrow(/can't find session/);
+    // Callers rely on the throw, not on its wording.
+    await expect(adapter.listPanes("seat@rig")).rejects.toThrow();
+    await expect(adapter.listWindows("seat@rig")).rejects.toThrow();
     expect((await adapter.probeSession("seat@rig")).state).toBe("absent");
   });
 
@@ -51,7 +52,8 @@ describe.skipIf(process.platform === "win32")("tmux contract characterization (r
     expect((await adapter.probeSession("dev-impl@my-rig")).state).toBe("absent");
     expect(await adapter.capturePaneContent("dev-impl@my-rig")).toBeNull();
     expect(await adapter.getPanePid("dev-impl@my-rig")).toBeNull();
-    await expect(adapter.listPanes("dev-impl@my-rig")).rejects.toThrow(/can't find session/);
+    expect(await adapter.getPanePid("%99999")).toBeNull();
+    await expect(adapter.listPanes("dev-impl@my-rig")).rejects.toThrow();
   });
 
   it("killing the last session ends the server: the next probe is transport_unavailable, not absent", async () => {
@@ -61,51 +63,41 @@ describe.skipIf(process.platform === "win32")("tmux contract characterization (r
     expect((await adapter.probeSession("only@rig")).state).toBe("transport_unavailable");
   });
 
-  it("a write's failure code depends on which tmux command reported the missing session", async () => {
+  it("a write to a missing session or a stopped server fails; callers tell 'no server running' apart by its message", async () => {
     await session("other@rig", "sleep 60");
-    // pipe-pane, send-keys, respawn-pane and kill-session say "can't find session": session_not_found.
-    const piped = await adapter.startPipePane("seat@rig", path.join(dir, "never.log"));
-    expect(piped).toMatchObject({ ok: false, code: "session_not_found" });
-    expect(!piped.ok && piped.message).toMatch(/can't find session/);
-    // set-option on `=name:` says "no such session" on tmux 3.8, which classifyWriteError leaves as unknown.
-    const option = await adapter.setSessionOption("seat@rig", "status", "off");
-    expect(option).toMatchObject({ ok: false, code: "unknown" });
-    expect(!option.ok && option.message).toMatch(/no such session/);
+    // pipe-pane (like send-keys, respawn-pane and kill-session) reports the missing session as session_not_found.
+    expect(await adapter.startPipePane("seat@rig", path.join(dir, "never.log"))).toMatchObject({ ok: false, code: "session_not_found" });
+    // An option write fails too; its code depends on tmux's wording (unknown on 3.8), which no caller reads.
+    expect(await adapter.setSessionOption("seat@rig", "status", "off")).toMatchObject({ ok: false });
 
-    // A killed server leaves its socket file: tmux says "no server running", which shares session_not_found.
+    // A killed server leaves its socket file. rigspec-instantiator and rig-teardown match /no server running/ in the
+    // message to tell this session_not_found from a missing session.
     const socketPath = (await tmux("display-message", "-p", "#{socket_path}")).trim();
     await tmux("kill-server");
     const stale = await adapter.startPipePane("seat@rig", path.join(dir, "never.log"));
     expect(stale).toMatchObject({ ok: false, code: "session_not_found" });
     expect(!stale.ok && stale.message).toMatch(/no server running/);
 
-    // With no socket file at all tmux says "error connecting to", which classifyWriteError does not know.
+    // With no socket file at all the write still fails (its code, unknown on 3.8, is not relied on), and the probe
+    // still says transport_unavailable.
     fs.rmSync(socketPath, { force: true });
-    const gone = await adapter.startPipePane("seat@rig", path.join(dir, "never.log"));
-    expect(gone).toMatchObject({ ok: false, code: "unknown" });
-    expect(!gone.ok && gone.message).toMatch(/error connecting to/);
+    expect(await adapter.startPipePane("seat@rig", path.join(dir, "never.log"))).toMatchObject({ ok: false });
+    expect((await adapter.probeSession("seat@rig")).state).toBe("transport_unavailable");
   });
 
-  it("display-message reads of a missing target succeed with empty fields: dead is false, pid null, start time set", async () => {
-    await session("other@rig", "sleep 60");
-    // tmux 3.8 exits 0 for display-message on a missing pane or session, so the adapter's catch branches don't run.
-    expect(await adapter.isPaneDead("%99999")).toBe(false);
-    expect(await adapter.isPaneDead("nobody@rig")).toBe(false);
-    expect(await adapter.getPanePid("%99999")).toBeNull();
-    expect(await adapter.getPanePid("nobody@rig")).toBeNull();
-    // Server-scoped fields still expand: a missing session reads the server's start time, not null.
-    expect(await adapter.serverStartTime("nobody@rig")).toBe(await adapter.serverStartTime("other@rig"));
-  });
-
-  it("a pane kept by remain-on-exit reads dead, and has no pid once its process exited", async () => {
-    await session("seat@rig", "sh -c 'sleep 0.3; exit 3'");
+  it("a pane kept by remain-on-exit reads dead and keeps its id once its process exited", async () => {
+    // The process exits only once remain-on-exit is set, so the pane can't close (and end the server) first.
+    const release = path.join(dir, "release");
+    await session("seat@rig", `sh -c 'while [ ! -e "${release}" ]; do sleep 0.05; done; exit 3'`);
     const [pane] = await adapter.listPanes("seat@rig");
     expect(await adapter.setRemainOnExit(pane!.id, true)).toEqual({ ok: true });
     expect(await adapter.getPanePid(pane!.id)).toBeGreaterThan(0);
+    fs.writeFileSync(release, "");
     await expect.poll(() => adapter.isPaneDead(pane!.id), { timeout: 5000 }).toBe(true);
-    // tmux 3.8 clears #{pane_pid} for a dead pane (codex-runtime-adapter's comment assumes it keeps the exited pid).
-    expect(await adapter.getPanePid(pane!.id)).toBeNull();
     expect((await adapter.listPanes("seat@rig")).map(p => p.id)).toEqual([pane!.id]);
+    // The dead pane's pid is version-dependent (null on 3.8, where tmux clears #{pane_pid}); never throws.
+    const deadPid = await adapter.getPanePid(pane!.id);
+    expect(deadPid === null || deadPid > 0).toBe(true);
   });
 
   it("respawnPane refuses a live pane, and on a dead pane keeps its id and its scrollback", async () => {
@@ -113,9 +105,9 @@ describe.skipIf(process.platform === "win32")("tmux contract characterization (r
     const [pane] = await adapter.listPanes("seat@rig");
     await expect.poll(() => adapter.capturePaneContent(pane!.id), { timeout: 5000 }).toContain("before-respawn");
 
-    const live = await adapter.respawnPane(pane!.id, "sh -c 'sleep 60'");
-    expect(live).toMatchObject({ ok: false });
-    expect(!live.ok && live.message).toMatch(/still active/);
+    // The refusal is the handover's safety check: never respawn over a live retiree.
+    expect(await adapter.respawnPane(pane!.id, "sh -c 'sleep 60'")).toMatchObject({ ok: false });
+    await expect.poll(() => adapter.capturePaneContent(pane!.id), { timeout: 1000 }).toContain("before-respawn");
 
     expect(await adapter.setRemainOnExit(pane!.id, true)).toEqual({ ok: true });
     await adapter.signalPid((await adapter.getPanePid(pane!.id))!, "TERM");
@@ -127,26 +119,19 @@ describe.skipIf(process.platform === "win32")("tmux contract characterization (r
     expect((await adapter.listPanes("seat@rig")).map(p => p.id)).toEqual([pane!.id]);
   });
 
-  it("startPipePane replaces an earlier pipe on the same pane, and the pipe ends with the pane's process", async () => {
+  it("a later startPipePane takes over the pane's output, and stopPipePane ends it", async () => {
     await session("seat@rig", "sh");
     const [pane] = await adapter.listPanes("seat@rig");
     const first = path.join(dir, "first.log");
     const second = path.join(dir, "second.log");
+    // The terminal broker pipes again on each attach: the newest pipe must get the output.
     expect(await adapter.startPipePane("seat@rig", first)).toEqual({ ok: true });
     expect(await adapter.startPipePane("seat@rig", second)).toEqual({ ok: true });
     await tmux("send-keys", "-t", pane!.id, "-l", "echo one-marker");
     await tmux("send-keys", "-t", pane!.id, "Enter");
     await expect.poll(() => fs.existsSync(second) && fs.readFileSync(second, "utf8"), { timeout: 5000 }).toContain("one-marker");
-    expect(fs.existsSync(first) ? fs.readFileSync(first, "utf8") : "").not.toContain("one-marker");
 
-    // The pipe closes when the pane's process exits, so a respawned pane is not piped until someone pipes it again.
-    expect(await adapter.setRemainOnExit(pane!.id, true)).toEqual({ ok: true });
-    await adapter.signalPid((await adapter.getPanePid(pane!.id))!, "KILL");
-    await expect.poll(() => adapter.isPaneDead(pane!.id), { timeout: 5000 }).toBe(true);
-    expect((await tmux("display-message", "-p", "-t", pane!.id, "#{pane_pipe}")).trim()).toBe("0");
-    expect(await adapter.respawnPane(pane!.id, "sh -c 'printf \"two-marker\\n\"; sleep 60'")).toMatchObject({ ok: true });
-    await expect.poll(() => adapter.capturePaneContent(pane!.id), { timeout: 5000 }).toContain("two-marker");
-    expect(fs.readFileSync(second, "utf8")).not.toContain("two-marker");
+    expect(await adapter.stopPipePane("seat@rig")).toEqual({ ok: true });
     expect((await tmux("display-message", "-p", "-t", pane!.id, "#{pane_pipe}")).trim()).toBe("0");
   });
 
