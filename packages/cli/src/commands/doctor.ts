@@ -16,6 +16,7 @@ import {
   readCmuxSocketControlModeFromText,
   resolveCmuxSettingsPath,
 } from "../cmux-config.js";
+import { checkRex } from "../rex-health.js";
 import { buildTmuxCaptureFailure, buildTmuxControlFailure, buildTmuxVersionCheckFailure, probeTmuxCapture, probeTmuxControl } from "../tmux-health.js";
 import { parse as parseYaml } from "yaml";
 import { compareSpecToLive, topologyFromRigSpec, topologyFromLiveLogicalIds } from "@openrig/daemon/spec-conformance";
@@ -289,6 +290,9 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
       fix: failure.fix,
     });
   }
+
+  // 4b. Rex, only when new seats go there; tmux stays checked above for the seats already on it.
+  if (deps.configStore.resolve().terminal?.multiplexer === "rex") checks.push(checkRex(deps));
 
   // 5. cmux shell check (optional but recommended for Open CMUX workflows)
   let shellCmuxPassed = false;
