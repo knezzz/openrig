@@ -46,7 +46,7 @@ const execFileAsync = promisify(execFile);
 
 export type InPlaceRestartTmux = Pick<SeatMultiplexer,
   | "getPanePid" | "getPaneCommand" | "listPanes" | "getSessionEnv" | "signalPid" | "setRemainOnExit"
-  | "signalPaneProcess" | "isPaneDead" | "respawnPane" | "getPaneLocalOption" | "restorePaneOption"
+  | "signalPaneProcess" | "isPaneDead" | "respawnPane" | "respawnRefusal" | "getPaneLocalOption" | "restorePaneOption"
   | "capturePaneHistory" | "capturePaneHistoryParts">
   & Partial<Pick<SeatMultiplexer, "getDefaultShell" | "seatProcessLimitsSet" | "seatProcessLimitsNotApplied" | "seatProcessLimitsKeepPlan">>;
 
@@ -351,6 +351,8 @@ export class CodexInPlaceRestart {
     if (keepPlan && !keepPlan.keep) this.noteProcessLimits(report, keepPlan.notice);
     // Hold the pane before any signal: without remain-on-exit, Codex exiting would destroy the pane and
     // there would be nothing to respawn into. The hold counts only once tmux reads it back as on.
+    const noRespawn = await this.deps.tmux.respawnRefusal?.(pane);
+    if (noRespawn) return { ...report, outcome: "not_started", recoveryCommand, message: `Nothing was stopped: ${noRespawn}.` };
     progress.stage = "pane hold";
     const set = await this.deps.tmux.setRemainOnExit(pane, true);
     const readBack = await this.deps.tmux.getPaneLocalOption(pane, "remain-on-exit");

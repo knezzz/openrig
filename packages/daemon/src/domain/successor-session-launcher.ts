@@ -356,6 +356,11 @@ export class SuccessorSessionLauncher {
     //    successor's resume depends on) → bounded-timeout KILL fallback (pinned degraded path) → the pane's
     //    shell ended → respawn-pane (no -k) on the dead pane.
     const inputTarget = this.tmuxAdapter.deliveryGuard ? input.node.id : pane.id;
+    const noRespawn = await this.tmuxAdapter.respawnRefusal?.(inputTarget);
+    if (noRespawn) {
+      return { ok: false, code: "retiree_not_terminated", step: "create_successor", replacementStarted: false,
+        message: `Nothing was stopped: ${noRespawn}.` };
+    }
     const terminated = await this.terminateRetiree(pane.id, inputTarget, input.node.runtime, terminal);
     if (!terminated.ok) {
       // retiree_not_terminated: the retiree was seen still running after KILL (or its pane never ended). A pane seen in

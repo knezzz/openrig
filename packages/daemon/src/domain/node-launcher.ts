@@ -449,6 +449,8 @@ export class NodeLauncher {
     await this.tmuxAdapter.seatProcessLimitsRecoveryPlan?.(nodeId);
     // The guard resolves the selected seat before writing to its immutable pane id.
     const inputTarget = this.tmuxAdapter.deliveryGuard ? nodeId : pane;
+    const noRespawn = await this.tmuxAdapter.respawnRefusal?.(inputTarget);
+    if (noRespawn) return { ok: false, code: "pane_not_respawned", message: `Nothing was stopped: ${noRespawn}.` };
     if (standby) {
       if (standby.nodeId !== nodeId || standby.session !== sessionName || standby.pane !== pane
         || await this.tmuxAdapter.standbyPaneIdentity(standby, true) !== standby.identity) {

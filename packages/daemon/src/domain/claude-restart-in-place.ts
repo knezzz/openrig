@@ -406,6 +406,8 @@ export class ClaudeInPlaceRestart {
       launched = await this.deps.claude.sendRestartCommand(binding, built, launch);
     } else {
       // Hold the pane before any signal: without remain-on-exit, Claude exiting would destroy the pane.
+      const noRespawn = await this.deps.tmux.respawnRefusal?.(pane);
+      if (noRespawn) return { ...report, outcome: "not_started", recoveryCommand, message: `Nothing was stopped: ${noRespawn}.` };
       progress.stage = "pane hold";
       const set = await this.deps.tmux.setRemainOnExit(pane, true);
       const readBack = await this.deps.tmux.getPaneLocalOption(pane, "remain-on-exit");

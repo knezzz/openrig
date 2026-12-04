@@ -754,6 +754,10 @@ export class RexMultiplexer implements SeatMultiplexer {
 
   // ---- panes and processes ----
 
+  async respawnRefusal(_target: string): Promise<string | null> {
+    return "a Rex seat can't be respawned in place yet (Rex has no respawn that keeps the block, RF-4); stop it and launch it again";
+  }
+
   /** Rex has no respawn that keeps the block (RF-4); a new block would change the seat's pane ID, which callers keep. */
   async respawnPane(_paneTarget: string, _command?: string, _opts?: { cwd?: string; env?: Record<string, string>; processLimitsMode?: ProcessLimitsMode;
     keepLimitOf?: string; groupSeatOf?: string; launchEnv?: Record<string, string>; seatEnvironment?: SeatEnvironmentReconciliation }): Promise<TmuxResult> {
