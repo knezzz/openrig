@@ -197,9 +197,10 @@ export class RexMultiplexer implements SeatMultiplexer {
     try { this.serverObserver?.(observation, startedIn); } catch { /* reporting only */ }
   }
 
-  /** A seat by its session name or its block ID. */
+  /** A seat by its block ID, or by its session name in tmux target form (`=name`, `name:0`, `=name:0.0`), as callers
+   *  written for tmux address it. */
   private resolve(target: string): RexSeatRecord | undefined {
-    return target.startsWith("block:") ? this.store.byBlock(target) : this.store.get(target);
+    return target.startsWith("block:") ? this.store.byBlock(target) : this.store.get(target.replace(/^=/, "").split(":")[0]!);
   }
 
   /** R2: whether the block still runs the process this seat was created with, on the same server instance. A block whose
