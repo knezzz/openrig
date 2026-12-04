@@ -95,10 +95,12 @@ export function rexKey(key: string): KeyInput | null {
   return { text: key };
 }
 
-/** The OS start time of a process (`ps -o lstart=`), or null when it isn't running. */
-async function processStartTime(pid: number): Promise<string | null> {
+/** The OS start time of a process (`ps -o lstart=`), in the C locale and UTC so the daemon's own TZ and locale never
+ *  change it (a stored value must still match after a time zone change or a launchd start); null when it isn't running. */
+export async function processStartTime(pid: number): Promise<string | null> {
   try {
-    const out = (await runFile("ps", ["-o", "lstart=", "-p", String(pid)])).stdout.trim();
+    const out = (await runFile("ps", ["-o", "lstart=", "-p", String(pid)],
+      { env: { PATH: process.env.PATH ?? "/usr/bin:/bin", LC_ALL: "C", TZ: "UTC0" } })).stdout.trim();
     return out || null;
   } catch { return null; }
 }
@@ -208,7 +210,12 @@ export class RexMultiplexer implements SeatMultiplexer {
     const child = (await this.block(record, "process"))["child"] as { pid?: unknown } | null | undefined;
     if (!child || typeof child.pid !== "number") return false;
     if (child.pid !== record.rootPid) return true;
-    return await this.processStart(child.pid) !== record.rootStart;
+    const start = await this.processStart(child.pid);
+    if (start !== null) return start !== record.rootStart;
+    // No start time: the root may have just exited (dead, not replaced). Only a fresh Rex answer decides that.
+    const again = (await this.block(record, "process"))["child"] as { pid?: unknown } | null | undefined;
+    if (!again || again.pid !== child.pid) return false;
+    throw new Error(`the start time of the seat's root process ${child.pid} could not be read`);
   }
 
   /** The seat's record for an input or signal, or the refusal: no record, or a block restored from a previous server. */
@@ -272,7 +279,8 @@ export class RexMultiplexer implements SeatMultiplexer {
         try { panes = await this.listPanes(fresh ? target : bound.session); }
         catch (error) {
           guard.checkInput(identity);
-          if (allowAbsent && (await this.probeSession(bound.session)).state === "absent") {
+          // Only a server's positive "no such session": a restored block (R2) is still OpenRig's to close.
+          if (allowAbsent && (await this.probeSession(bound.session)).reason === "session_absent") {
             guard.checkInput(identity);
             return { ok: false, code: "session_not_found", message: (error as Error).message };
           }
@@ -746,8 +754,8 @@ export class RexMultiplexer implements SeatMultiplexer {
   async restoreWindowOption(_target: string, _option: string, _value: string | null): Promise<TmuxResult> { return unsupported("A window option"); }
 
   async resizeWindow(target: string, cols: number, rows: number): Promise<TmuxResult> {
-    const record = this.resolve(target);
-    if (!record) return fail("session_not_found", `No Rex seat is recorded for "${target}".`, "session_absent");
+    const record = await this.writable(target);
+    if ("ok" in record) return record;
     try { await this.block(record, "resize", { columns: cols, rows }); return { ok: true }; }
     catch (error) { return writeFailure(error); }
   }
