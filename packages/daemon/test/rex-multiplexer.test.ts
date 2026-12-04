@@ -166,6 +166,13 @@ describe.skipIf(!hasRex)("RexMultiplexer on an isolated Rex server", () => {
     expect(sent).not.toMatchObject({ code: "replaced_after_restore" });
   });
 
+  it("finds a seat named in tmux target form, as the discovery scanner names it", async () => {
+    fresh();
+    const seat = await create();
+    expect(await mux.listWindows(`=${seat}`)).toHaveLength(1);
+    expect(await mux.listPanes(`=${seat}:0`)).toHaveLength(1);
+  });
+
   it("lists only OpenRig's own seats, never another session on the server, even one with a seat's label", async () => {
     fresh();
     const seat = await create();
