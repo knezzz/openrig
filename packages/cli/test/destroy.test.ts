@@ -10,6 +10,7 @@ import {
   buildDestroyPlan,
   executeDestroy,
   listManagedTmuxSessionsFromDb,
+  listManagedRexSeatsFromDb,
   type DestroyDeps,
 } from "../src/destroy-helpers.js";
 import { destroyCommand } from "../src/commands/destroy.js";
@@ -154,6 +155,33 @@ describe("destroy helpers", () => {
     db.close();
 
     expect(listManagedTmuxSessionsFromDb(dbPath)).toEqual(["orch1-lead@demo"]);
+  });
+
+  it("lists Rex seats apart from tmux sessions, and closes each by ID on its own server before the state goes", async () => {
+    const dbPath = join(tmpDir, "openrig.sqlite");
+    const db = new Database(dbPath);
+    db.exec(`
+      CREATE TABLE nodes (id TEXT PRIMARY KEY);
+      CREATE TABLE bindings (id TEXT PRIMARY KEY, node_id TEXT NOT NULL, tmux_session TEXT, attachment_type TEXT NOT NULL DEFAULT 'tmux');
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, node_id TEXT NOT NULL, session_name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')));
+      CREATE TABLE rex_seats (session TEXT PRIMARY KEY, session_id TEXT NOT NULL, server TEXT);
+      INSERT INTO nodes VALUES ('n1'), ('n2'), ('n3');
+      INSERT INTO bindings (id, node_id, tmux_session) VALUES ('b1', 'n1', 'tmux@r'), ('b2', 'n2', 'rex@r'), ('b3', 'n3', 'lost@r');
+      INSERT INTO rex_seats VALUES ('rex@r', 'session:1', 'unix:///rex.sock'), ('lost@r', 'session:2', NULL);
+    `);
+    db.close();
+    expect(listManagedTmuxSessionsFromDb(dbPath)).toEqual(["tmux@r"]);
+    expect(listManagedRexSeatsFromDb(dbPath)).toEqual([
+      { session: "lost@r", sessionId: "session:2", server: null }, { session: "rex@r", sessionId: "session:1", server: "unix:///rex.sock" }]);
+
+    const closeRexSeat = vi.fn((seat: { server: string | null }) => seat.server !== null);
+    const deps = makeDestroyDeps({ exists: vi.fn(() => true), listManagedRexSeats: listManagedRexSeatsFromDb, closeRexSeat });
+    const plan = buildDestroyPlan("all", false, { stateRoot: tmpDir, dbPath, transcriptsPath: join(tmpDir, "t"), daemonHost: "localhost", daemonPort: 7433 }, deps);
+    const result = await executeDestroy(plan, deps);
+    expect(closeRexSeat).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(closeRexSeat).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(deps.removePath).mock.invocationCallOrder[0]!);
+    expect(result.rexClosed).toBe(1);
+    expect(result.warnings.join("\n")).toContain("Rex seat lost@r could not be closed");
   });
 
   it("listManagedTmuxSessionsFromDb prefers the current session for a node over historical names", () => {
