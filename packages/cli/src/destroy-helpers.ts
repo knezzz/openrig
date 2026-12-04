@@ -215,10 +215,11 @@ export function closeRexSeatWithCli(seat: ManagedRexSeat, rexBinary: string | nu
   if (!seat.server || !rexBinary) return false;
   try {
     execFileSync(rexBinary, ["--autostart=false", "-S", seat.server, "api", "call", "session.destroy", "-"],
-      { input: JSON.stringify({ session_id: seat.sessionId }), stdio: ["pipe", "ignore", "ignore"], timeout: 10_000 });
+      { input: JSON.stringify({ session_id: seat.sessionId }), stdio: ["pipe", "ignore", "pipe"], timeout: 10_000 });
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    // Already gone is closed; anything else (server down, timeout) may have left it running.
+    return /session_not_found/.test(String((err as { stderr?: unknown }).stderr ?? ""));
   }
 }
 
@@ -289,7 +290,7 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
     for (const seat of plan.managedRexSeats ?? []) {
       if (deps.closeRexSeat?.(seat)) { rexClosed += 1; continue; }
       warnings.push(`Rex seat ${seat.session} could not be closed and may still be running; OpenRig's record of it is gone with the state. `
-        + `Close it with: rex${seat.server ? ` -S ${seat.server}` : ""} api call session.destroy '{"session_id":"${seat.sessionId}"}'`);
+        + `Close it with: rex --autostart=false${seat.server ? ` -S ${seat.server}` : ""} api call session.destroy '{"session_id":"${seat.sessionId}"}'`);
     }
     for (const sessionName of plan.managedTmuxSessions) {
       if (deps.killTmuxSession(sessionName, serverArgs)) tmuxKilled += 1;
