@@ -206,6 +206,8 @@ export const SETTINGS_VALID_KEYS = [
   // future-launches-only and never retroactive (BR-1 never-retro).
   "terminal.status_bar",
   "terminal.tmux_server",
+  // Which multiplexer hosts newly launched seats; existing seats keep theirs. Lockstep with the CLI twin.
+  "terminal.multiplexer",
   // The managed ~/.tmux.conf block's history-limit; written by `rig setup` (CLI), twin of the CLI key.
   "terminal.history_limit",
   "terminal.fixed_geometry",
@@ -371,6 +373,7 @@ const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: string }> = 
   // OPR.0.4.6.02 S1 — net-new key; OPENRIG_* primary only (no RIGGED_* legacy).
   "terminal.status_bar": { primary: "OPENRIG_TERMINAL_STATUS_BAR" },
   "terminal.tmux_server": { primary: "OPENRIG_TMUX_SERVER" },
+  "terminal.multiplexer": { primary: "OPENRIG_TERMINAL_MULTIPLEXER" },
   "terminal.history_limit": { primary: "OPENRIG_TERMINAL_HISTORY_LIMIT" },
   "terminal.fixed_geometry": { primary: "OPENRIG_TERMINAL_FIXED_GEOMETRY" },
   "terminal.inherit_tmux_environment": { primary: "OPENRIG_TERMINAL_INHERIT_TMUX_ENVIRONMENT" },
@@ -495,6 +498,7 @@ const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "snapshots.periodic.retention_keep": ["snapshots", "periodic", "retentionKeep"],
   "terminal.status_bar": ["terminal", "statusBar"],
   "terminal.tmux_server": ["terminal", "tmuxServer"],
+  "terminal.multiplexer": ["terminal", "multiplexer"],
   "terminal.history_limit": ["terminal", "historyLimit"],
   "terminal.fixed_geometry": ["terminal", "fixedGeometry"],
   "terminal.inherit_tmux_environment": ["terminal", "inheritTmuxEnvironment"],
@@ -845,6 +849,7 @@ function getDefaultValue(key: SettingsValidKey, workspaceRoot: string): string |
     // is redundant chrome). Operator flip is future-launches-only.
     case "terminal.status_bar": return false;
     case "terminal.tmux_server": return "inherit";
+    case "terminal.multiplexer": return "tmux";
     case "terminal.history_limit": return 10000;
     case "terminal.fixed_geometry": return false;
     case "terminal.inherit_tmux_environment": return false;
@@ -983,6 +988,8 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, KeyConstraint>> = {
   "policies.seat_scale.opt_in_rigs": seatScaleRigListConstraint,
   "terminal.tmux_server": choiceConstraint(["inherit", "isolated"],
     (raw) => `Invalid value for terminal.tmux_server: must be "inherit" or "isolated", got "${raw}"`),
+  "terminal.multiplexer": choiceConstraint(["tmux", "rex"],
+    (raw) => `Invalid value for terminal.multiplexer: must be "tmux" or "rex", got "${raw}"`),
   // #4166 review: the daemon must reject what the CLI's retryInteger rejects, so both
   // writers stay in lockstep (same bounds, same style as the seat_scale entries above).
   "transport.retry_enabled": (_raw, value) => {

@@ -179,6 +179,8 @@ export interface RiggedConfig {
     statusBar: boolean;
     /** Applied at daemon startup; a live previous server is retained until drained. */
     tmuxServer: "inherit" | "isolated";
+    /** Which multiplexer hosts newly launched seats; existing seats keep theirs. */
+    multiplexer: "tmux" | "rex";
     /** Rows of tmux scrollback per pane; `rig setup` writes it into the managed `~/.tmux.conf` block. */
     historyLimit: number;
     fixedGeometry: boolean;
@@ -398,6 +400,7 @@ const DEFAULTS = {
   terminal: {
     statusBar: false,
     tmuxServer: "inherit",
+    multiplexer: "tmux",
     historyLimit: 10000,
     fixedGeometry: false,
     inheritTmuxEnvironment: false,
@@ -587,6 +590,7 @@ export const VALID_KEYS = [
   // (the parity test pins both). Flip is future-launches-only (BR-1).
   "terminal.status_bar",
   "terminal.tmux_server",
+  "terminal.multiplexer",
   // The managed ~/.tmux.conf block's history-limit, written by `rig setup`; lockstep with the daemon twin.
   "terminal.history_limit",
   "terminal.fixed_geometry",
@@ -744,6 +748,7 @@ export const ENV_MAP: Record<ValidKey, { primary: string; legacy?: string }> = {
   // OPR.0.4.6.02 S1 — net-new key; OPENRIG_* primary only (no RIGGED_* legacy).
   "terminal.status_bar": { primary: "OPENRIG_TERMINAL_STATUS_BAR" },
   "terminal.tmux_server": { primary: "OPENRIG_TMUX_SERVER" },
+  "terminal.multiplexer": { primary: "OPENRIG_TERMINAL_MULTIPLEXER" },
   "terminal.history_limit": { primary: "OPENRIG_TERMINAL_HISTORY_LIMIT" },
   "terminal.fixed_geometry": { primary: "OPENRIG_TERMINAL_FIXED_GEOMETRY" },
   "terminal.inherit_tmux_environment": { primary: "OPENRIG_TERMINAL_INHERIT_TMUX_ENVIRONMENT" },
@@ -871,6 +876,7 @@ const KEY_TO_PATH: Record<ValidKey, string[]> = {
   "snapshots.periodic.retention_keep": ["snapshots", "periodic", "retentionKeep"],
   "terminal.status_bar": ["terminal", "statusBar"],
   "terminal.tmux_server": ["terminal", "tmuxServer"],
+  "terminal.multiplexer": ["terminal", "multiplexer"],
   "terminal.history_limit": ["terminal", "historyLimit"],
   "terminal.fixed_geometry": ["terminal", "fixedGeometry"],
   "terminal.inherit_tmux_environment": ["terminal", "inheritTmuxEnvironment"],
@@ -1131,6 +1137,11 @@ const KEY_CONSTRAINTS: Partial<Record<ValidKey, (raw: string, coerced: string | 
   "transport.retry_base_ms": retryInteger(120_000),
   "transport.retry_cap_ms": retryInteger(120_000),
   "transport.retry_attempts": retryInteger(20),
+  "terminal.multiplexer": (raw) => {
+    if (raw !== "tmux" && raw !== "rex") {
+      throw new Error(`Invalid value for terminal.multiplexer: must be "tmux" or "rex", got "${raw}"`);
+    }
+  },
   "terminal.tmux_server": (raw) => {
     if (raw !== "inherit" && raw !== "isolated") {
       throw new Error(`Invalid value for terminal.tmux_server: must be "inherit" or "isolated", got "${raw}"`);
@@ -1621,6 +1632,7 @@ export class ConfigStore {
       terminal: {
         statusBar: v("terminal.status_bar") as boolean,
         tmuxServer: v("terminal.tmux_server") as "inherit" | "isolated",
+        multiplexer: v("terminal.multiplexer") as "tmux" | "rex",
         historyLimit: v("terminal.history_limit") as number,
         fixedGeometry: v("terminal.fixed_geometry") as boolean,
         inheritTmuxEnvironment: v("terminal.inherit_tmux_environment") as boolean,

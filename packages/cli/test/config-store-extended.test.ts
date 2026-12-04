@@ -44,7 +44,7 @@ function clearEnv(): () => void {
     // its custom home into default-path resolution; UNSETTING it would fall through
     // to the REAL ~/.openrig (foreign on-box state) — so tests set a fresh tmp home.
     "OPENRIG_HOME", "RIGGED_HOME",
-    "OPENRIG_PORT", "OPENRIG_HOST", "OPENRIG_DB", "OPENRIG_TMUX_SERVER", "OPENRIG_TERMINAL_FIXED_GEOMETRY", "OPENRIG_DAEMON_DB_CONFLICT",
+    "OPENRIG_PORT", "OPENRIG_HOST", "OPENRIG_DB", "OPENRIG_TMUX_SERVER", "OPENRIG_TERMINAL_MULTIPLEXER", "OPENRIG_TERMINAL_FIXED_GEOMETRY", "OPENRIG_DAEMON_DB_CONFLICT",
     "OPENRIG_DAEMON_START_READINESS_WAIT_SECONDS",
     "OPENRIG_TRANSCRIPTS_ENABLED", "OPENRIG_TRANSCRIPTS_PATH",
     "OPENRIG_TRANSCRIPTS_LINES", "OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS",
@@ -118,6 +118,16 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     process.env.OPENRIG_TMUX_SERVER = "inherit";
     expect(store.resolve().terminal.tmuxServer).toBe("inherit");
     expect(() => store.set("terminal.tmux_server", "isolate")).toThrow('must be "inherit" or "isolated"');
+  });
+
+  it("resolves the seat multiplexer: tmux by default, rex by choice, nothing else", () => {
+    const store = new ConfigStore(configPath);
+    expect(store.resolve().terminal.multiplexer).toBe("tmux");
+    store.set("terminal.multiplexer", "rex");
+    expect(store.resolve().terminal.multiplexer).toBe("rex");
+    process.env.OPENRIG_TERMINAL_MULTIPLEXER = "tmux";
+    expect(store.resolve().terminal.multiplexer).toBe("tmux");
+    expect(() => store.set("terminal.multiplexer", "screen")).toThrow('must be "tmux" or "rex"');
   });
 
   it("VALID_KEYS includes legacy, user-settings, ui.preview, recovery, agents, feed, and transcript-rotation keys", () => {
@@ -200,6 +210,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       // OPR.0.4.6.02 S1 — inner-tmux status-bar launch default (static bool).
       "terminal.status_bar",
       "terminal.tmux_server",
+      "terminal.multiplexer",
       "terminal.history_limit",
       "terminal.fixed_geometry",
       "terminal.inherit_tmux_environment",
