@@ -37,6 +37,11 @@ export class SqliteRexSeatStore implements RexSeatStore {
       .run(r.session, r.sessionId, r.blockId, r.instanceId, r.rootPid, r.rootStart, JSON.stringify(r.env), JSON.stringify(r.options));
   }
 
+  /** Whether any seat is placed in Rex; while none is, the router sends every call to tmux. */
+  any(): boolean {
+    return this.db.prepare("SELECT 1 FROM rex_seats LIMIT 1").get() !== undefined;
+  }
+
   delete(session: string): void {
     this.db.prepare("DELETE FROM rex_seats WHERE session = ?").run(session);
   }
