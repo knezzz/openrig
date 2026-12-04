@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { RexMultiplexer, rexKey } from "../src/adapters/rex-multiplexer.js";
 import { MemoryRexSeatStore } from "../src/adapters/rex-seat-store.js";
+import { createRexCliTransport } from "../src/domain/terminal/rex-transport.js";
 
 const REX = process.env.REX_TEST_BIN ?? "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex";
 const hasRex = fs.existsSync(REX);
@@ -164,6 +165,18 @@ describe.skipIf(!hasRex)("RexMultiplexer on an isolated Rex server", () => {
     const sent = await mux.sendText(seat, "x");
     expect(sent).toMatchObject({ ok: false });
     expect(sent).not.toMatchObject({ code: "replaced_after_restore" });
+  });
+
+  it("captures a young seat (fewer rows than asked for) with one format read, not one per tail size", async () => {
+    const calls: string[] = [];
+    const real = createRexCliTransport({ env: { ...process.env, REX_SERVER: server.socket }, binary: () => REX });
+    store = new MemoryRexSeatStore();
+    mux = new RexMultiplexer({ server: server.socket, store, binary: REX,
+      transport: { probe: () => real.probe(), request: (method, params) => { calls.push(method); return real.request(method, params); } } });
+    const seat = await create();
+    calls.length = 0;
+    expect(await mux.capturePaneContent(seat, 200)).not.toBeNull();
+    expect(calls.filter(m => m.endsWith(".format"))).toHaveLength(1);
   });
 
   it("finds a seat named in tmux target form, as the discovery scanner names it", async () => {

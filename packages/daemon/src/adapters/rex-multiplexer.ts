@@ -107,9 +107,9 @@ export async function processStartTime(pid: number): Promise<string | null> {
 
 /** Reads a Rex result in pages: `tailBytes` from its end (the whole result when it fits), dropping a cut first line. */
 async function readPaged(first: Record<string, unknown>, page: (offset: number) => Promise<Record<string, unknown>>,
-  tailBytes: number): Promise<string> {
+  tailBytes: number): Promise<{ text: string; whole: boolean }> {
   const content = typeof first["content"] === "string" ? first["content"] : "";
-  if (first["eof"] !== false) return content;
+  if (first["eof"] !== false) return { text: content, whole: true };
   const total = Number(first["total"]);
   if (!Number.isFinite(total)) throw new Error("Rex format reply had no total");
   let offset = Math.max(0, total - tailBytes);
@@ -122,7 +122,7 @@ async function readPaged(first: Record<string, unknown>, page: (offset: number) 
     offset += Buffer.byteLength(data, "utf8");
     if (part["eof"] === true || data === "") break;
   }
-  return start > 0 ? text.slice(text.indexOf("\n") + 1) : text;
+  return start > 0 ? { text: text.slice(text.indexOf("\n") + 1), whole: false } : { text, whole: true };
 }
 
 export interface RexMultiplexerOptions {
@@ -206,11 +206,12 @@ export class RexMultiplexer implements SeatMultiplexer {
   }
 
   /** R2: whether the block still runs the process this seat was created with, on the same server instance. A block whose
-   *  root has exited is still the seat's (dead, not replaced). Throws when Rex can't be read. */
-  private async replaced(record: RexSeatRecord): Promise<boolean> {
+   *  root has exited is still the seat's (dead, not replaced). Throws when Rex can't be read. `known` is a `process`
+   *  answer the caller has just read, so it isn't read twice. */
+  private async replaced(record: RexSeatRecord, known?: Record<string, unknown>): Promise<boolean> {
     const status = await this.request("server.status");
     if (status["instance_id"] !== record.instanceId) return true;
-    const child = (await this.block(record, "process"))["child"] as { pid?: unknown } | null | undefined;
+    const child = (known ?? await this.block(record, "process"))["child"] as { pid?: unknown } | null | undefined;
     if (!child || typeof child.pid !== "number") return false;
     if (child.pid !== record.rootPid) return true;
     const start = await this.processStart(child.pid);
@@ -809,8 +810,9 @@ export class RexMultiplexer implements SeatMultiplexer {
     const record = this.resolve(paneId);
     if (!record) return null;
     try {
-      const child = (await this.block(record, "process"))["child"] as { pid?: number } | null;
-      if (typeof child?.pid !== "number" || await this.replaced(record)) return null;
+      const proc = await this.block(record, "process");
+      const child = proc["child"] as { pid?: number } | null;
+      if (typeof child?.pid !== "number" || await this.replaced(record, proc)) return null;
       return child.pid;
     } catch { return null; }
   }
@@ -1036,7 +1038,8 @@ export class RexMultiplexer implements SeatMultiplexer {
   // ---- capture ----
 
   /** One `format` read, paged when it is over one reply: the last `tailBytes` of it, or all of it. */
-  private async format(record: RexSeatRecord, args: Record<string, unknown>, tailBytes = Infinity): Promise<string> {
+  /** `whole`: the text is the block's entire result, not a tail of it. */
+  private async format(record: RexSeatRecord, args: Record<string, unknown>, tailBytes = Infinity): Promise<{ text: string; whole: boolean }> {
     const first = await this.block(record, "format", { ...args, max_bytes: PAGE_BYTES });
     const id = first["id"];
     return readPaged(first, offset => this.block(record, "blob_read", { id, offset, max_bytes: PAGE_BYTES }), tailBytes);
@@ -1050,12 +1053,13 @@ export class RexMultiplexer implements SeatMultiplexer {
     const want = (tailRows ?? 0) + height;
     let tail = tailRows === undefined ? Infinity : Math.max(64 * 1024, want * width * 8);
     for (;;) {
-      const vt = await this.format(record, { format: "vt", extra_cursor: true }, tail);
+      const { text: vt, whole } = await this.format(record, { format: "vt", extra_cursor: true }, tail);
       const cursorAt = vt.lastIndexOf("\x1b[");
       const cursor = /^\x1b\[(\d+);(\d+)H$/.exec(vt.slice(cursorAt));
       if (!cursor) return null;
       const rows = vt.slice(0, cursorAt).split("\r\n");
-      if (rows.length >= want || tail === Infinity) {
+      // A block with fewer rows than wanted came back whole: a larger tail would read the same bytes again.
+      if (rows.length >= want || whole) {
         return { rows, cursor: { x: Number(cursor[2]) - 1, y: Number(cursor[1]) - 1, width, height } };
       }
       tail = tail * 8 >= 64 * 1024 * 1024 ? Infinity : tail * 8;
@@ -1065,7 +1069,7 @@ export class RexMultiplexer implements SeatMultiplexer {
   async capturePaneHistory(paneTarget: string): Promise<string | null> {
     const record = this.resolve(paneTarget);
     if (!record) return null;
-    try { return await this.format(record, { format: "text", unwrap: true }); } catch { return null; }
+    try { return (await this.format(record, { format: "text", unwrap: true })).text; } catch { return null; }
   }
 
   /** `all` is the whole text with wrapped lines joined; `history` drops its last screen-height lines. shortcut: joined
@@ -1074,7 +1078,7 @@ export class RexMultiplexer implements SeatMultiplexer {
     const record = this.resolve(paneTarget);
     if (!record) return null;
     try {
-      const [all, size] = await Promise.all([this.format(record, { format: "text", unwrap: true }), this.block(record, "size")]);
+      const [{ text: all }, size] = await Promise.all([this.format(record, { format: "text", unwrap: true }), this.block(record, "size")]);
       const lines = all.split("\n");
       const history = lines.slice(0, Math.max(0, lines.length - Number(size["rows"]))).join("\n");
       return { history, all };
@@ -1087,7 +1091,7 @@ export class RexMultiplexer implements SeatMultiplexer {
     try {
       if (opts?.joinWrappedLines && !opts.escapeSequences) {
         const size = await this.block(record, "size");
-        const text = await this.format(record, { format: "text", unwrap: true }, Math.max(64 * 1024, (lines + Number(size["rows"])) * Number(size["columns"]) * 8));
+        const { text } = await this.format(record, { format: "text", unwrap: true }, Math.max(64 * 1024, (lines + Number(size["rows"])) * Number(size["columns"]) * 8));
         const kept = text.split("\n").slice(-(lines + Number(size["rows"])));
         const out = kept.join("\n").replace(/\n*$/, "");
         return out ? `${out}\n` : null;
