@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import { rm } from "node:fs/promises";
 import { shellQuote } from "../adapters/shell-quote.js";
 import type { NodeBinding } from "./runtime-adapter.js";
 import { ActivityGrantStore } from "./activity-grants.js";
@@ -14,10 +15,16 @@ export interface RunnerGrantLaunch {
 }
 export type RunnerGrantIssuer = (binding: NodeBinding, runtime: string, runId: string, runner: number) => Promise<RunnerGrantLaunch>;
 
-/** Shared by actual Pi/community launch owners. The token crosses only tmux's private environment channel;
- * the typed command carries an unpredictable environment KEY, never its value. The runner's shell consumes and
- * removes that key before exec. Neither a failed await nor a later readiness result may revoke a successor. */
-export function runnerGrantIssuer(db: Database.Database, tmux: Pick<SeatMultiplexer, "getPanePid" | "setSessionEnv" | "unsetSessionEnv">): RunnerGrantIssuer {
+/** A multiplexer with no private environment channel (Rex, gap-map R1) stages a secret for a running shell as a one-shot
+ *  0600 file instead, and returns its path. */
+export interface ShellSecretStager { stageShellSecret(value: string): Promise<string> }
+
+/** Shared by actual Pi/community launch owners. The token crosses only tmux's private environment channel, or, on a
+ * multiplexer that stages secrets as files, a one-shot 0600 file; the typed command carries an unpredictable environment
+ * KEY or file path, never the value. The runner's shell consumes and removes it before exec. Neither a failed await nor
+ * a later readiness result may revoke a successor. */
+export function runnerGrantIssuer(db: Database.Database,
+  tmux: Pick<SeatMultiplexer, "getPanePid" | "setSessionEnv" | "unsetSessionEnv"> & Partial<ShellSecretStager>): RunnerGrantIssuer {
   return async (binding, runtime, runId, runner) => {
     const session = binding.tmuxSession, pane = binding.tmuxPane;
     if (!session || !pane) throw new Error("Runner authority needs a concrete launch pane.");
@@ -36,18 +43,36 @@ export function runnerGrantIssuer(db: Database.Database, tmux: Pick<SeatMultiple
       run: { runId, ...(registry.currentOccupantTenure(binding.nodeId)?.generationUuid === generation && row ? { sessionId: row.id } : {}),
         binding: { runtime, runner, pane, panePid } } });
     const key = `OPENRIG_RUN_GRANT_${grant.grantId.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}`;
-    try { await tmux.setSessionEnv(session, key, grant.token); }
-    catch {
+    let file: string | undefined;
+    try {
+      if (tmux.stageShellSecret) file = await tmux.stageShellSecret(grant.token);
+      else await tmux.setSessionEnv(session, key, grant.token);
+    } catch {
       try { grants.revoke({ grantId: grant.grantId }, "credential_distribution_failed"); }
       finally {
-        try { await tmux.unsetSessionEnv(session, key); } catch { /* private write may have succeeded before failing */ }
+        try { if (!tmux.stageShellSecret) await tmux.unsetSessionEnv(session, key); } catch { /* private write may have succeeded before failing */ }
       }
       throw new Error("Runner credential distribution failed; no runner started.");
     }
+    const exports = `OPENRIG_RUN_ID=${shellQuote(runId)}; OPENRIG_OCCUPANT_GENERATION=${shellQuote(grant.generation)}; `
+      + `export OPENRIG_ACTIVITY_HOOK_TOKEN OPENRIG_RUN_ID OPENRIG_OCCUPANT_GENERATION; `;
+    const fallback = `printf '%s\\n' 'Run-bound reporting unavailable; using existing install-token reporting.' >&2; `;
+    const removeLeftover = async () => {
+      if (file) await rm(file, { force: true });
+      else await tmux.unsetSessionEnv(session, key);
+    };
     return {
       grantId: grant.grantId,
       generation: grant.generation,
       wrap(command) {
+        if (file) {
+          const path = shellQuote(file);
+          // The file is read once and removed before anything else runs; no eval, the token is only data.
+          const script = `set +x; unset OPENRIG_RUN_ID; if _openrig_grant=$(cat ${path} 2>/dev/null) && /bin/rm -f ${path} && `
+            + `case "$_openrig_grant" in oag_*) true;; *) false;; esac; then OPENRIG_ACTIVITY_HOOK_TOKEN=$_openrig_grant; ${exports}`
+            + `else /bin/rm -f ${path} 2>/dev/null || :; ${fallback}fi; unset _openrig_grant; exec ${command}`;
+          return `/bin/sh -c ${shellQuote(script)}`;
+        }
         const target = shellQuote(`=${session}`);
         // No eval: token text is treated only as data. Disable tracing before reading the private value.
         const script = `set +x; unset OPENRIG_RUN_ID; if _openrig_grant=$(tmux show-environment -t ${target} ${key} 2>/dev/null) && `
@@ -76,7 +101,7 @@ export function runnerGrantIssuer(db: Database.Database, tmux: Pick<SeatMultiple
           }
         } finally {
           // Also retry cleanup when the launch shell continued without the private value.
-          try { await tmux.unsetSessionEnv(session, key); } catch { /* optional cleanup cannot undo dispatch */ }
+          try { await removeLeftover(); } catch { /* optional cleanup cannot undo dispatch */ }
         }
       },
     };
