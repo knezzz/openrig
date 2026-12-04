@@ -5,6 +5,7 @@ import type { RigDeliveryDrainStore } from "./rig-delivery-drain.js";
 import { resolveGuardTarget } from "./seat-delivery-guard.js";
 import { TerminalServerReachability, type TerminalServerChange, type TerminalServerObservation } from "./terminal-server-reachability.js";
 import type { SeatMultiplexer } from "../adapters/multiplexer.js";
+import { notRexSeat } from "../adapters/sqlite-rex-seat-store.js";
 
 /**
  * #3315 — which seats a lost tmux server holds. A seat is on the daemon's tmux server when its binding is a tmux
@@ -16,7 +17,8 @@ export function isTmuxBoundSession(db: Database.Database, sessionName: string): 
     const target = resolveGuardTarget(db, sessionName);
     if (!target) return false;
     const binding = db.prepare(
-      `SELECT COALESCE(attachment_type, 'tmux') AS attachment, tmux_session AS session FROM bindings WHERE node_id = ?`,
+      `SELECT COALESCE(attachment_type, 'tmux') AS attachment, tmux_session AS session FROM bindings
+       WHERE node_id = ? AND (tmux_session IS NULL OR ${notRexSeat("tmux_session")})`,
     ).get(target.nodeId) as { attachment: string; session: string | null } | undefined;
     return binding?.attachment === "tmux" && !!binding.session;
   } catch {
@@ -33,7 +35,7 @@ export function runningTmuxSessions(db: Database.Database): string[] {
       WHERE s.id = (SELECT latest.id FROM sessions latest WHERE latest.node_id = s.node_id
           ORDER BY datetime(latest.created_at) DESC, latest.rowid DESC LIMIT 1)
         AND s.status = 'running' AND s.session_name IS NOT NULL
-        AND COALESCE(b.attachment_type, 'tmux') = 'tmux' AND b.tmux_session IS NOT NULL
+        AND COALESCE(b.attachment_type, 'tmux') = 'tmux' AND b.tmux_session IS NOT NULL AND ${notRexSeat("b.tmux_session")}
     `).all() as Array<{ name: string }>).map(row => row.name);
   } catch {
     return [];
