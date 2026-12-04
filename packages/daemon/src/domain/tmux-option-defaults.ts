@@ -11,6 +11,8 @@ export interface TmuxOptionDefaultsDeps {
    * Defaults to `statusBar: false` (bar hidden) when omitted.
    */
   readTmuxOptionDefaults?: () => { statusBar: boolean };
+  /** A session that isn't in tmux (a Rex seat): no tmux option applies to it. */
+  notInTmux?: (sessionName: string) => boolean;
   /**
    * OPR.0.4.6.02 S1 — platform selector for the server-scope `copy-command`
    * table. Defaults to `process.platform`; injectable for the scope tests.
@@ -46,12 +48,14 @@ export class TmuxOptionDefaultsApplier {
   private platform: NodeJS.Platform;
   private hasCommand: (bin: string) => boolean | Promise<boolean>;
   private serverDefaultsAsserted = false;
+  private notInTmux: (sessionName: string) => boolean;
 
   constructor(deps: TmuxOptionDefaultsDeps) {
     this.tmuxAdapter = deps.tmuxAdapter;
     this.readTmuxOptionDefaults = deps.readTmuxOptionDefaults ?? (() => ({ statusBar: false }));
     this.platform = deps.platform ?? process.platform;
     this.hasCommand = deps.hasCommand ?? defaultHasCommand;
+    this.notInTmux = deps.notInTmux ?? (() => false);
   }
 
   /**
@@ -68,6 +72,7 @@ export class TmuxOptionDefaultsApplier {
    * over a cosmetic option).
    */
   async applyToFreshSession(sessionName: string): Promise<string[]> {
+    if (this.notInTmux(sessionName)) return [];
     const warnings: string[] = [];
 
     const mouse = await this.tmuxAdapter.setSessionOption(sessionName, "mouse", "on");

@@ -947,6 +947,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   tmuxAdapter.seatSliceRig = (nodeId) => rigRepo.getNodeSeatSliceRig(nodeId);
   const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({
     tmuxAdapter: tmuxOnly,
+    notInTmux: (session) => rexSeatStore.holds(session),
     platform: opts?.tmuxOptionPlatform,
     readTmuxOptionDefaults: () => {
       try {
