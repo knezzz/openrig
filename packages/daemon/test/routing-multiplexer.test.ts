@@ -146,6 +146,12 @@ describe("createRoutingMultiplexer", () => {
     expect(await Promise.all(attached.map((cb) => cb(rexSeat)))).toEqual(["rex-inspect", "rex-absent", "rex-activity", "rex-leave"]);
     // Rex now made: tmux seats still answer from tmux.
     expect(await Promise.all(attached.map((cb) => cb(tmuxSeat)))).toEqual(["tmux-inspect", "tmux-absent", "tmux-activity", "tmux-leave"]);
+    // Set again (and cleared and set): no wrapper wraps a wrapper, and dispatch still holds.
+    mux.deliveryGuard = guard as unknown as NonNullable<SeatMultiplexer["deliveryGuard"]>;
+    mux.deliveryGuard = undefined;
+    mux.deliveryGuard = guard as unknown as NonNullable<SeatMultiplexer["deliveryGuard"]>;
+    expect(await Promise.all(attached.map((cb) => cb(tmuxSeat)))).toEqual(["tmux-inspect", "tmux-absent", "tmux-activity", "tmux-leave"]);
+    expect(await Promise.all(attached.map((cb) => cb(rexSeat)))).toEqual(["rex-inspect", "rex-absent", "rex-activity", "rex-leave"]);
   });
 
   it("answers a Rex seat's guard questions safely while Rex is unavailable: input unknown, not absent", async () => {
