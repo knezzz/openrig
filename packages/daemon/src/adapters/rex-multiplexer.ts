@@ -350,8 +350,14 @@ export class RexMultiplexer implements SeatMultiplexer {
   async listSessions(): Promise<TmuxSession[]> {
     try {
       const reply = await this.request("session.list");
-      const sessions = (reply["sessions"] ?? []) as Array<{ label?: string; created_at?: string; window_count?: number }>;
-      return sessions.map(s => ({ name: s.label ?? "", windows: s.window_count ?? 1, created: s.created_at ?? "", attached: false }));
+      const sessions = (reply["sessions"] ?? []) as Array<{ session_id?: string; label?: string; created_at?: string; window_count?: number }>;
+      // Only OpenRig's own seats: the server may be the person's, with sessions of their own (labels aren't unique, so
+      // the recorded session ID decides).
+      return sessions.flatMap(s => {
+        const record = s.label ? this.store.get(s.label) : undefined;
+        return record && record.sessionId === s.session_id
+          ? [{ name: record.session, windows: s.window_count ?? 1, created: s.created_at ?? "", attached: false }] : [];
+      });
     } catch (error) {
       if (reasonOf(error) === "server_unreachable") { this.noteServer(error); return []; }
       throw error;
