@@ -8,7 +8,11 @@ import type { TmuxAdapter } from "./tmux.js";
  * shortcut: derived from TmuxAdapter, so signatures and names stay tmux-shaped (panes, TmuxResult); replace with an
  * explicit interface when RexMultiplexer (slice 4) needs a shape tmux doesn't have.
  */
-export type SeatMultiplexer = Omit<TmuxAdapter, TmuxOnlyMember>;
+export type SeatMultiplexer = Omit<TmuxAdapter, TmuxOnlyMember> & {
+  /** Why this seat's pane can't be respawned in place, or null when it can. Asked before a restart, handover or
+   *  takeover stops anything; only Rex answers (tmux always respawns), so absent means "it can". */
+  respawnRefusal?(target: string): Promise<string | null>;
+};
 
 /**
  * Members that stay inside the tmux adapter: server and session options, tmux clients, test seams, unused surface.

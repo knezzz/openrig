@@ -1610,6 +1610,14 @@ describe("#1196 round 2: the pane hold comes first and the report says what is o
     expect(w.events().at(-1)).toMatchObject({ type: "seat.restart_in_place_finished", outcome: "not_started", paneHeld: false });
   });
 
+  it("a seat whose multiplexer can't respawn (Rex) is refused before the hold or any signal", async () => {
+    const w = world({ shape: "direct_native", remainOnExit: "off" });
+    Object.defineProperty(w.tmux, "respawnRefusal", { value: async () => "a Rex seat can't be respawned in place yet" });
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+    expect(result).toMatchObject({ ok: true, outcome: "not_started", message: "Nothing was stopped: a Rex seat can't be respawned in place yet." });
+    expect(w.calls.some((call) => call.startsWith("remain-on-exit") || call.startsWith("signal") || call.startsWith("respawn"))).toBe(false);
+  });
+
   it("a pane that disappears is reported as gone, with the original exited, never as still running or held", async () => {
     const w = world({ shape: "direct_native", remainOnExit: null, paneVanishes: true });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
