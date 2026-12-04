@@ -729,7 +729,7 @@ export class RexMultiplexer implements SeatMultiplexer {
 
   /** R1 for a secret an already-running shell must read (the runner grant): a one-shot 0600 file the shell reads and
    *  deletes. Returns its path, which is all a typed command carries. Never a block's env, a command or the store. */
-  async stageShellSecret(value: string): Promise<string> {
+  async stageShellSecret(_session: string, value: string): Promise<string> {
     const path = pathJoin(tmuxStagingDir(), `openrig-grant-${randomUUID()}`);
     await this.fileOps.writeFile(path, value, { mode: 0o600, flag: "wx" });
     return path;
