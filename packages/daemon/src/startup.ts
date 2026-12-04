@@ -1,4 +1,6 @@
-import { notRexSeat } from "./adapters/sqlite-rex-seat-store.js";
+import { notRexSeat, SqliteRexSeatStore } from "./adapters/sqlite-rex-seat-store.js";
+import { createRexResolver } from "./adapters/rex-resolver.js";
+import { createRoutingMultiplexer } from "./adapters/routing-multiplexer.js";
 import { HookBridge } from "./domain/hook-bridge.js";
 import { durableNodeExecutable } from "./domain/durable-node-executable.js";
 import { ompSeatLocation } from "./domain/omp-seat-location.js";
@@ -719,7 +721,17 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const argvExec = controlExec ?? spawnedArgvExec;
   // What `rig doctor` reads of it (GET /api/adapters/tmux/control): asked for, and what the server allows.
   setDaemonTmuxControl({ requested: process.env.OPENRIG_TMUX_CONTROL === "1", ...(controlExec ? { status: controlExec.status } : {}) });
-  const tmuxAdapter = new TmuxAdapter(opts?.tmuxExec ?? (process.platform === "win32" ? execCommand : execTmuxCommand), undefined, argvExec, tmuxSelection?.executionArgs);
+  const tmuxOnly = new TmuxAdapter(opts?.tmuxExec ?? (process.platform === "win32" ? execCommand : execTmuxCommand), undefined, argvExec, tmuxSelection?.executionArgs);
+  // Seats live on tmux or, with terminal.multiplexer = rex, on the person's default Rex server. Callers hold one
+  // router; while no seat is in Rex it is tmux unchanged, and Rex is only asked for once a seat needs it.
+  const rexSeatStore = new SqliteRexSeatStore(db);
+  const rexResolver = createRexResolver({ store: rexSeatStore, hooksFrom: tmuxOnly });
+  const tmuxAdapter = createRoutingMultiplexer({
+    tmux: tmuxOnly, rex: rexResolver.get, rexMade: rexResolver.made,
+    isRexTarget: (target) => target.startsWith("block:") || rexSeatStore.get(target.replace(/^=/, "").split(":")[0]!) !== undefined,
+    anyRex: () => rexSeatStore.any(),
+    forNewSeats: () => new ContextPackSettingsStore().resolveOne("terminal.multiplexer").value === "rex" ? "rex" : "tmux",
+  });
   // Inherit keeps the native execution environment; attachment metadata still names
   // its server for a new terminal. Isolated execution and attachment share a fixed socket.
   setDaemonTmuxServer(tmuxSelection?.serverArgs ?? (opts?.tmuxExec ? [] : tmuxServerArgs(process.env)), tmuxSelection);
@@ -819,7 +831,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // per change, delivery to its seats held meanwhile, its return noticed by a read-only probe and owed work offered
   // again then. The daemon never restarts the server or a seat here.
   const terminalReachability = wireTerminalReachability({
-    db, adapter: tmuxAdapter, drains: queueRepoInstance.deliveryDrains,
+    db, adapter: tmuxOnly, drains: queueRepoInstance.deliveryDrains,
     socket: tmuxSelection?.socketPath ?? "the tmux default socket",
     emit: (change) => eventBus.emit(change),
     drainPendingWakeIntents: (opts) => queueRepoInstance.drainPendingWakeIntents(opts),
@@ -934,7 +946,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // #80: the rig whose slice a seat's new scopes go beneath (rig spec `seat_slice: rig`), read at each launch.
   tmuxAdapter.seatSliceRig = (nodeId) => rigRepo.getNodeSeatSliceRig(nodeId);
   const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({
-    tmuxAdapter,
+    tmuxAdapter: tmuxOnly,
     platform: opts?.tmuxOptionPlatform,
     readTmuxOptionDefaults: () => {
       try {
@@ -2597,7 +2609,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const { RexAdapter } = await import("./domain/terminal/rex-adapter.js");
     const { createRexCliTransport } = await import("./domain/terminal/rex-transport.js");
     const { RexAgentStatusRelay } = await import("./domain/terminal/rex-agent-status.js");
-    const rexStatusRelay = new RexAgentStatusRelay({ clients: tmuxAdapter, resolve: currentSeatActivity });
+    const rexStatusRelay = new RexAgentStatusRelay({ clients: tmuxOnly, resolve: currentSeatActivity });
     rexSeatActivity = (sessionName, current) => { void rexStatusRelay.activityChanged(sessionName, current); };
     deps.rexStatusRelay = rexStatusRelay;
     const { CmuxLayoutService } = await import("./domain/cmux-layout-service.js");

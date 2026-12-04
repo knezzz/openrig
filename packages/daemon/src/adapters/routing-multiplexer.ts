@@ -4,6 +4,8 @@ export interface RoutingMultiplexerOptions {
   tmux: SeatMultiplexer;
   /** The Rex multiplexer, or null when Rex isn't usable (not chosen, not installed, server not answering). */
   rex: () => SeatMultiplexer | null;
+  /** The Rex multiplexer if it was already made, without making it (hooks set later are forwarded to it). */
+  rexMade?: () => SeatMultiplexer | null;
   /** True when the target (session name or pane/block id) is a seat placed in Rex. */
   isRexTarget: (target: string) => boolean;
   /** True when any seat is placed in Rex; while false every call goes to tmux unchanged. */
@@ -13,10 +15,14 @@ export interface RoutingMultiplexerOptions {
 }
 
 type Fn = (...args: unknown[]) => unknown;
+
+/** Daemon hooks every multiplexer shares. The tmux server's own reachability hooks (serverObserver, serverEpoch) are
+ *  not among them: Rex observations must never feed the tmux server's record. */
+export const SHARED_HOOKS: readonly string[] = ["deliveryGuard", "launchEnvironment", "seatProcessLimits", "seatSliceRig", "seatInEnvironmentGuest"];
 type MapResult = Map<string, unknown> | null;
 
 /** Session- or seat-creating calls: they follow the setting, not an existing seat. */
-const NEW_SEAT = new Set(["createSession", "createProbeSession", "seatProcessLimitsRecoveryPlan"]);
+const NEW_SEAT = new Set(["createSession", "createProbeSession"]);
 /** Pure OS or tmux-server calls with no seat target: process signals and census, the tmux server, the default shell. */
 const TMUX_ONLY = new Set(["startServer", "getDefaultShell", "signalPid", "standbyProcessCensus", "standbyProcessesGone", "seatProcessLimitsSet"]);
 /** Whole-server listings: both multiplexers' answers, merged; unknown on either side is unknown. */
@@ -47,6 +53,7 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
     return rex;
   };
   const pick = (name: string, args: unknown[]): SeatMultiplexer => {
+    if (name === "seatProcessLimitsRecoveryPlan") return (opts.forNewSeats() === "rex" && opts.rex()) || opts.tmux; // a gate, not a launch
     if (NEW_SEAT.has(name)) return opts.forNewSeats() === "rex" ? rexOrRefuse("terminal.multiplexer is rex") : opts.tmux;
     if (!opts.anyRex() || TMUX_ONLY.has(name)) return opts.tmux;
     const target = targetOf(name, args);
@@ -105,10 +112,10 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
       };
     },
     set(_target, name, value) {
-      // The delivery guard and the daemon's hooks are shared: both multiplexers get them.
       (opts.tmux as unknown as Record<string | symbol, unknown>)[name] = value;
-      const rex = opts.rex();
-      if (rex) (rex as unknown as Record<string | symbol, unknown>)[name] = value;
+      // Shared hooks reach Rex too; a Rex multiplexer made later copies them from tmux (rex-resolver.ts).
+      const rex = typeof name === "string" && SHARED_HOOKS.includes(name) ? (opts.rexMade ?? opts.rex)() : null;
+      if (rex) (rex as unknown as Record<string, unknown>)[name as string] = value;
       return true;
     },
   }) as SeatMultiplexer;
