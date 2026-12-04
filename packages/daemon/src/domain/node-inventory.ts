@@ -25,7 +25,6 @@ import type { AgentActivityStore } from "./agent-activity-store.js";
 import { claudeProviderFailureReason, isClaudeRateLimitHook } from "./provider/claude-interruption.js";
 import type { SeatActivityService } from "./seat-activity-service.js";
 import { deriveDisplayActivity, type ArbitratedSeatState, type EvidenceRungId } from "./activity-taxonomy.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { probeSessionActivity, mapPaneState } from "./session-transport.js";
 import { DEFAULT_STRUCTURAL_STALE_MS, type StructuralObservation } from "./seat-structural-activity-service.js";
 import { RigRepository, findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs } from "./rig-repository.js";
@@ -56,6 +55,7 @@ import { shellQuote } from "../adapters/shell-quote.js";
 import { readStandbyStop } from "./seat-standby.js";
 import { stopBeforeStart } from "./seat-stop-before-start.js";
 import { resolveSeatKind, seatProcessOwner } from "./seat-kinds.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 // -- Row types for SQL results --
 
@@ -2318,7 +2318,7 @@ export function capturelessSeatActivity(input: {
 export async function attachAgentActivity(
   entries: NodeInventoryEntry[],
   deps: {
-    tmuxAdapter: TmuxAdapter;
+    tmuxAdapter: SeatMultiplexer;
     activityStore?: AgentActivityStore;
     /** 5b82324b — the cached STRUCTURAL pane observation (SeatStructuralActivityService). READ-only
      *  and capture-FREE: lifts structural motion into the ACTIVITY signal on the DEFAULT path so a

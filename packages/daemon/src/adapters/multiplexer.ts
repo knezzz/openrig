@@ -1,0 +1,31 @@
+import type { TmuxAdapter } from "./tmux.js";
+
+/**
+ * What OpenRig needs from the terminal multiplexer that hosts its seats (tmux today, Rex next).
+ * docs/rex-transport/contract.md tags each TmuxAdapter member; this is every member except the tmux-only ones,
+ * so code typed against it runs on any multiplexer, and code typed against TmuxAdapter is tmux-specific.
+ *
+ * shortcut: derived from TmuxAdapter, so signatures and names stay tmux-shaped (panes, TmuxResult); replace with an
+ * explicit interface when RexMultiplexer (slice 4) needs a shape tmux doesn't have.
+ */
+export type SeatMultiplexer = Omit<TmuxAdapter, TmuxOnlyMember>;
+
+/**
+ * Members that stay inside the tmux adapter: server and session options, tmux clients, unused surface.
+ * Window pins, copy mode and closeControlClient stay in the seam: the transport already treats a null/false answer
+ * as "nothing to do", which is what another multiplexer gives.
+ */
+export type TmuxOnlyMember = MemberOf<
+  | "setServerOption"
+  | "showServerOption"
+  | "getSessionOption"
+  | "listClients"
+  | "listSessionClientTerminals"
+  | "switchClient"
+  | "operation"
+  // Takes raw tmux pane or window ids (%N, @N); only the terminal broker asks, and optionally.
+  | "probeTarget"
+>;
+
+/** Fails to compile if a name above is not a TmuxAdapter member (Omit alone would ignore a typo). */
+type MemberOf<K extends keyof TmuxAdapter> = K;

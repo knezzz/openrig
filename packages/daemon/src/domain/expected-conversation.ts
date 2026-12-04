@@ -1,7 +1,6 @@
 import { statSync } from "node:fs";
 import { effectiveRuntimeHome } from "./seat-runtime-home.js";
 import type { SessionRegistry } from "./session-registry.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { ContextUsageStore } from "./context-usage-store.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
 import { ProcessCensus } from "./process-census.js";
@@ -14,6 +13,7 @@ import {
 } from "./model-divergence/current-generation-record.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { DeliveryGuardError } from "./seat-delivery-guard.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export interface ExpectedConversation {
   nodeId: string;
@@ -41,7 +41,7 @@ export function sameConversation(a: ExpectedConversation, b: ExpectedConversatio
 }
 
 /** Shared current-native proof for conditional consumers and the plain generation-record route. */
-export async function resolveVerifiedConversation(expected: Omit<ExpectedConversation, "nativeId">, registry: SessionRegistry, tmux: TmuxAdapter,
+export async function resolveVerifiedConversation(expected: Omit<ExpectedConversation, "nativeId">, registry: SessionRegistry, tmux: SeatMultiplexer,
   store: ContextUsageStore | undefined): Promise<{ identity: ExpectedConversation; path: string; generation: string; pane: string; assertCurrent: () => void }> {
   if (!store) unavailable("No native record resolver is available; no conditional input or record is served.");
   const context = registry.findResumeContextByName(expected.sessionName);
@@ -130,7 +130,7 @@ export async function resolveVerifiedConversation(expected: Omit<ExpectedConvers
 }
 
 /** Opt-in consumer check; a registry resume token alone never authorizes the operation. */
-export async function resolveExpectedConversation(expected: ExpectedConversation, registry: SessionRegistry, tmux: TmuxAdapter,
+export async function resolveExpectedConversation(expected: ExpectedConversation, registry: SessionRegistry, tmux: SeatMultiplexer,
   store: ContextUsageStore | undefined): ReturnType<typeof resolveVerifiedConversation> {
   const current = await resolveVerifiedConversation(expected, registry, tmux, store);
   if (current.identity.nativeId !== expected.nativeId) mismatch("The current native conversation differs from the expected original.");

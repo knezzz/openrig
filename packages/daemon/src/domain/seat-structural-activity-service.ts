@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import type { PaneCapture, TmuxAdapter } from "../adapters/tmux.js";
+import type { PaneCapture } from "../adapters/tmux.js";
 import { communityHarnessPaneActivity, classifyPaneActivity, codexWorkingElapsed, isCodexLiveWorkingFrame, namesAnotherClientVersion, readSeatBeforePaste, type PaneActivityClassification } from "./session-transport.js";
 import { communityHarnessOf } from "./built-in-runtimes.js";
 import { detectCodexLimitBanner, type CodexLimitBanner } from "./provider/codex-limit-banner.js";
@@ -7,6 +7,7 @@ import { IDLE_FULL_CAPTURE_MS, windowSnapshot } from "./transcript-rotation.js";
 import { sessionCommunityHarnessSelect } from "./session-registry.js";
 import { looksLikeCodexHookReviewPrompt } from "./native-resume-probe.js";
 import { currentCodexCommandApproval } from "./codex-command-approval.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /** A cached STRUCTURAL pane observation: the classifyPaneActivity verdict plus WHEN the pane was read
  *  as motion. observedAt is a LIVENESS timestamp (last time we saw the pane), NOT a hook-arrival age —
@@ -96,7 +97,7 @@ export class SeatStructuralActivityService {
     | null = null;
 
   constructor(
-    private readonly tmuxAdapter: Pick<TmuxAdapter, "capturePaneContent"> & Partial<Pick<TmuxAdapter, "capturePanesContent" | "readAllSessionWindowActivity" | "readAllSessionWindows">>,
+    private readonly tmuxAdapter: Pick<SeatMultiplexer, "capturePaneContent"> & Partial<Pick<SeatMultiplexer, "capturePanesContent" | "readAllSessionWindowActivity" | "readAllSessionWindows">>,
     private readonly now: () => Date = () => new Date(),
     private readonly captureLines: number = 20,
     private readonly staleAfterMs: number = DEFAULT_STRUCTURAL_STALE_MS,
@@ -268,7 +269,7 @@ export class SeatStructuralActivityService {
       // A listing started by this sweep, so a write before the sweep moves its activity; rotation reuses it. A listing
       // still running from earlier, or a stalled one, means no hint: every seat is captured, as before.
       const activity = this.tmuxAdapter.readAllSessionWindows || this.tmuxAdapter.readAllSessionWindowActivity
-        ? await windowSnapshot(this.tmuxAdapter as TmuxAdapter, DEFAULT_STRUCTURAL_POLL_INTERVAL_MS, true) : null;
+        ? await windowSnapshot(this.tmuxAdapter as SeatMultiplexer, DEFAULT_STRUCTURAL_POLL_INTERVAL_MS, true) : null;
       // tmux bumps window_activity on every pane write: a seat whose activity is unchanged and older than the sweep
       // that captured it shows the same pane, so its cached verdict stays current (checkedAt) without a capture.
       const due = rows.filter((r) => {

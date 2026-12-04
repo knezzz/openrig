@@ -16,7 +16,7 @@ import { readNativeExecutablePaths } from "./native-process-executable.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { waitPaneDead, type PaneCutoverTiming } from "./pane-cutover.js";
 import { pinTerminal, signalChecked, type TerminalPin } from "./runtime-exit.js";
-import type { PaneTerminal, TmuxAdapter } from "../adapters/tmux.js";
+import type { PaneTerminal } from "../adapters/tmux.js";
 import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
 import { captureClaudeContinuation, type ClaudeContinuationLaunch } from "./claude-continuation-launch.js";
 import { readClaudeSeatTokenRef } from "./claude-seat-token.js";
@@ -28,6 +28,7 @@ import {
   defaultInPlaceRestartIo, descendants, executableBase, isStagedLaunchScript, latestRestartStartedSeq, observeAfterStop, RESTART_FINISHED, RESTART_STARTED, restartHistory,
   type InPlaceRestartTmux, type ProcessFacts,
 } from "./seat-restart-in-place.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /**
  * #3766 — restart ONE Claude Code seat in place (revision 3 on the issue): stop Claude in the seat's own pane and start it
@@ -90,7 +91,7 @@ export interface ClaudeRestartDeps {
   db: BetterSqlite3.Database;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmux: InPlaceRestartTmux & Pick<TmuxAdapter, "signalPaneRuntime"> & Partial<Pick<TmuxAdapter, "paneTerminal">>;
+  tmux: InPlaceRestartTmux & Pick<SeatMultiplexer, "signalPaneRuntime"> & Partial<Pick<SeatMultiplexer, "paneTerminal">>;
   claude: InPlaceClaudeLauncher;
   activity?: { getSeatState(nodeId: string): ArbitratedSeatState | null } | null;
   listProcesses?: NativeProcessLister;
@@ -381,7 +382,7 @@ export class ClaudeInPlaceRestart {
     if (terminal === null) {
       return { ...report, outcome: "not_started", message: "Nothing was stopped: the pane's terminal (its tmux session and server) couldn't be read, so no signal could be held to it." };
     }
-    const pin = terminal ? pinTerminal(this.deps.tmux as Pick<TmuxAdapter, "paneTerminal">, terminal) : undefined;
+    const pin = terminal ? pinTerminal(this.deps.tmux as Pick<SeatMultiplexer, "paneTerminal">, terminal) : undefined;
     if (report.paneShape === "shell_backed") {
       progress.stage = "stop";
       this.enterFence(target, progress, generation);

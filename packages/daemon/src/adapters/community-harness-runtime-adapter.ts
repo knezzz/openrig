@@ -13,7 +13,6 @@ import type {
   ForkSource,
 } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../domain/projection-planner.js";
-import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import { unsupportedCommunityRunnerLaunchWrapperMessage } from "../domain/launch-wrapper.js";
 import { isShellForeground } from "../domain/shell-classifier.js";
@@ -27,11 +26,12 @@ import { randomBytes } from "node:crypto";
 import { shellQuote } from "./shell-quote.js";
 import { PiRuntimeAdapter } from "./pi-runtime-adapter.js";
 import { PiCommunityRuntimeAdapter } from "./pi-community-runtime-adapter.js";
+import type { SeatMultiplexer } from "./multiplexer.js";
 
 export interface CommunityHarnessAdapterDeps {
   environmentStartup?: EnvironmentStartup;
   runnerGrants?: RunnerGrantIssuer;
-  tmux: Pick<TmuxAdapter, "hasSession" | "getPaneCommand" | "sendShellCommand"> & Partial<Pick<TmuxAdapter, "capturePaneContent" | "listPanes">>;
+  tmux: Pick<SeatMultiplexer, "hasSession" | "getPaneCommand" | "sendShellCommand"> & Partial<Pick<SeatMultiplexer, "capturePaneContent" | "listPanes">>;
   seatLaunchEnvironment?: Pick<SeatLaunchEnvironment, "command" | "resolveLaunchWrapper">;
   presetsDir?: () => string;
   /** Where launch-result records go (tests); defaults to $OPENRIG_HOME/state/launch-results. */

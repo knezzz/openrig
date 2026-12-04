@@ -41,7 +41,7 @@ import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import { communityHarnessOf, isCommunityHarnessRuntime } from "./built-in-runtimes.js";
 import { claudeResumeRotation, codexResumeRotation, sessionCommunityHarnessSelect, type SessionRegistry } from "./session-registry.js";
-import type { TmuxAdapter, TmuxResult } from "../adapters/tmux.js";
+import type { TmuxResult } from "../adapters/tmux.js";
 import { tmuxUnsetWindowSizeCommand } from "../adapters/tmux-server.js";
 import { newPinHolder, readPinSizing, recordPin, releasePin, WINDOW_SIZE_PRIOR_OPTION, withWindowPin, type PinRelease } from "../terminal/window-pin.js";
 import { latestHookPermissionPending, latestHookWaitsOnPerson, type AgentActivityStore } from "./agent-activity-store.js";
@@ -62,6 +62,7 @@ import { getLatestStartupFailedEvent, hasClaudeResumeIdentityWork, isRecoverable
 import { resolveSeatKind, seatInboundTransport } from "./seat-kinds.js";
 import type { HookBridge } from "./hook-bridge.js";
 import type { WatchdogUsageLimitState } from "./watchdog-usage-limit.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 // OPR.0.4.1.10 — send-readiness freshness. The runtime-hook store keeps a 5min freshness for activity
 // DISPLAY, but "safe to send NOW" needs a tight window: a stale "idle" read must not authorize a send
@@ -1111,7 +1112,7 @@ export async function probeSessionActivity(input: {
   sessionName: string | null;
   runtime: string | null;
   attachmentType: "tmux" | "external_cli" | null | undefined;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   now?: Date;
   /** S01/S02 P2: optional read-only observer of the capture this probe already takes. */
   captureObserver?: CaptureObserverSink;
@@ -2474,7 +2475,7 @@ interface SessionTransportDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   agentActivityStore?: AgentActivityStore;
   // Picker overrides and native OMP navigation keys require a working audit sink.
   eventBus?: EventBus;
@@ -2537,7 +2538,7 @@ export class SessionTransport {
   readonly guardedDelivery?: DraftAwareDelivery;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatMultiplexer;
   private agentActivityStore?: AgentActivityStore;
   private eventBus?: EventBus;
   private hookBridge?: HookBridge;

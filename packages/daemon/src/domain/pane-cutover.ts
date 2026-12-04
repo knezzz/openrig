@@ -1,10 +1,11 @@
-import type { PaneTerminal, StandbySignalWitness, TmuxAdapter } from "../adapters/tmux.js";
+import type { PaneTerminal, StandbySignalWitness } from "../adapters/tmux.js";
 import type { NativeProcessLister } from "./native-process-lineage.js";
 import { exitPaneRuntime, pinTerminal, type RuntimeExitTmux, type TerminalPin } from "./runtime-exit.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /** The tmux operations an in-place cutover needs: hold the pane, signal its root process, watch it die. With the runtime
  *  exit's operations too (the real adapter has them), a Claude Code or Codex occupant exits through its own shutdown first. */
-export type PaneCutoverTmux = Pick<TmuxAdapter, "setRemainOnExit" | "signalPaneProcess" | "isPaneDead"> & Partial<RuntimeExitTmux>;
+export type PaneCutoverTmux = Pick<SeatMultiplexer, "setRemainOnExit" | "signalPaneProcess" | "isPaneDead"> & Partial<RuntimeExitTmux>;
 
 export interface PaneCutoverTiming {
   pollMs: number;
@@ -58,7 +59,7 @@ export async function terminatePaneInPlace(
   const failures: string[] = [];
   // The pane's terminal (null: unreadable), which the signals and typed input below are held to.
   const terminal = occupant?.terminal !== undefined ? occupant.terminal : occupant && tmux.paneTerminal ? await tmux.paneTerminal(paneId) : undefined;
-  const pin = terminal ? pinTerminal(tmux as Pick<TmuxAdapter, "paneTerminal">, terminal) : terminal;
+  const pin = terminal ? pinTerminal(tmux as Pick<SeatMultiplexer, "paneTerminal">, terminal) : terminal;
   const signalPane = standby ? async (signal: "TERM" | "KILL") => {
     if (signal === "KILL" && await tmux.isPaneDead(paneId)) {
       return { ok: false as const, code: "standby_process_unconfirmed", message: "The pane exited but its runner's exit is unconfirmed." };
@@ -136,7 +137,7 @@ function paneSignal(tmux: PaneCutoverTmux, inputTarget: string, pin: TerminalPin
 }
 
 /** Poll `isPaneDead` up to the bounded timeout (count-bounded so injected no-op sleeps stay fast). */
-export async function waitPaneDead(tmux: Pick<TmuxAdapter, "isPaneDead">, paneId: string, timing: PaneCutoverTiming): Promise<boolean> {
+export async function waitPaneDead(tmux: Pick<SeatMultiplexer, "isPaneDead">, paneId: string, timing: PaneCutoverTiming): Promise<boolean> {
   const maxPolls = Math.max(1, Math.ceil(timing.timeoutMs / timing.pollMs));
   for (let i = 0; i < maxPolls; i++) {
     if (await tmux.isPaneDead(paneId)) return true;

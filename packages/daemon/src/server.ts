@@ -23,7 +23,6 @@ import type { DaemonLifecycleStore } from "./domain/daemon-lifecycle-store.js";
 import type { EventBus } from "./domain/event-bus.js";
 import type { NodeLauncher } from "./domain/node-launcher.js";
 import type { TmuxOptionDefaultsApplier } from "./domain/tmux-option-defaults.js";
-import type { TmuxAdapter } from "./adapters/tmux.js";
 import type { CmuxAdapter } from "./adapters/cmux.js";
 import type { SnapshotCapture } from "./domain/snapshot-capture.js";
 import type { SnapshotRepository } from "./domain/snapshot-repository.js";
@@ -166,6 +165,7 @@ import type { RigLifecycleService } from "./domain/rig-lifecycle-service.js";
 import { seatRoutes } from "./routes/seat.js";
 import { createRouteTimingMiddleware } from "./domain/route-timing-recorder.js";
 import { browserBoundary, type BrowserBoundaryOptions } from "./middleware/browser-boundary.js";
+import type { SeatMultiplexer } from "./adapters/multiplexer.js";
 
 export interface AppDeps {
   runnerChannel?: RunnerChannel;
@@ -192,7 +192,7 @@ export interface AppDeps {
   startupOrchestrator?: import("./domain/startup-orchestrator.js").StartupOrchestrator;
   /** Arms a seat's continuity notice for the occupant a fresh launch just started (the restore path has its own copy of this dep). */
   armSeatContinuity?: (rigId: string, nodeId: string) => Promise<string | null>;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   /** Shared process census used by startup observations and native lineage checks. */
   listProcesses?: import("./domain/native-process-lineage.js").NativeProcessLister;
   /** OPR.0.4.6.02 S1 — the shared tmux option-defaults applier, exposed to

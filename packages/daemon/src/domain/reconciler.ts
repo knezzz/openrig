@@ -1,11 +1,12 @@
 import type Database from "better-sqlite3";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import { isMissingTmuxServer, probeShowsNoServer, type SessionProbe, type TmuxAdapter } from "../adapters/tmux.js";
+import { isMissingTmuxServer, probeShowsNoServer, type SessionProbe } from "../adapters/tmux.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
 import { readProcessTable, type ProcessTableCensus, type ProcessTableRow } from "./process-table.js";
 import { lstartToMinTs } from "./codex-thread-id.js";
 import { resolveSeatKind, seatProcessOwner } from "./seat-kinds.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export interface ReconcileResult {
   checked: number;
@@ -34,7 +35,7 @@ interface ReconcilerDeps {
   db: Database.Database;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   /** The OS process table; injectable for tests. */
   readProcesses?: () => Promise<ProcessTableRow[]>;
 }
@@ -48,7 +49,7 @@ export class Reconciler {
   private db: Database.Database;
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatMultiplexer;
   private readProcesses: () => Promise<ProcessTableRow[]>;
 
   constructor(deps: ReconcilerDeps) {

@@ -1,8 +1,8 @@
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { CmuxAdapter, CmuxResult } from "../adapters/cmux.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { tmuxAttachCommand } from "../adapters/tmux-server.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export type OpenCmuxAction = "focused_existing" | "created_new" | "created_helper";
 
@@ -14,12 +14,12 @@ export interface OpenCmuxResult {
 }
 
 export class NodeCmuxService {
-  private tmuxAdapter: TmuxAdapter | null;
+  private tmuxAdapter: SeatMultiplexer | null;
   constructor(
     private rigRepo: RigRepository,
     private sessionRegistry: SessionRegistry,
     private cmuxAdapter: CmuxAdapter,
-    tmuxAdapter?: TmuxAdapter,
+    tmuxAdapter?: SeatMultiplexer,
   ) {
     this.tmuxAdapter = tmuxAdapter ?? null;
   }

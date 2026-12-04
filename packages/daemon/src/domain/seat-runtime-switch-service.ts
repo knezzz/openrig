@@ -20,7 +20,6 @@ import { communityHarnessAdapter } from "../adapters/community-harness-runtime-a
 import type { EventBus } from "./event-bus.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { QueueRepository } from "./queue-repository.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { RuntimeAdapter, PreparedInput } from "./runtime-adapter.js";
 import type { OccupantInvalidator } from "./occupant-invalidator.js";
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
@@ -49,6 +48,7 @@ import { planRuntimeSwitchMaterials, type RuntimeSwitchMaterials, type RuntimeSw
 import { terminatePaneInPlace } from "./pane-cutover.js";
 import { inspectStartupStagedText, settleOwnStartupPaste, STARTUP_SUBMIT_CAPTURE_LINES, STARTUP_SUBMIT_RETRIES, waitForClaudeInputBox } from "./startup-submission-evidence.js";
 import { SEAT_FOLDER_ENV_NAMES, recordSeatFolderEnvInSession, seatFolderEnvWarning, seatFolderEnvWarningIn } from "./seat-launch-environment.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /**
  * Slice 16: switch one live seat between Codex and Claude Code, successor first (the
@@ -70,7 +70,7 @@ export interface SeatRuntimeSwitchDeps {
   sessionRegistry: SessionRegistry;
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   queueRepo?: Pick<QueueRepository, "transferClaimsByGeneration">;
   runtimeAdapters?: Record<string, RuntimeAdapter>;
   sessionEnv?: Record<string, string | undefined>;

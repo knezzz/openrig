@@ -10,7 +10,6 @@ import type { RigRepository } from "../domain/rig-repository.js";
 import type { SnapshotCapture } from "../domain/snapshot-capture.js";
 import { carriesDownSeatResumeSources, type SnapshotRepository } from "../domain/snapshot-repository.js";
 import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { periodicCarryIsCurrent, snapshotLaunchOutcome } from "../domain/restore-orchestrator.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
 import { resolveActiveSnapshotSession } from "../domain/active-occupant.js";
@@ -33,6 +32,7 @@ import {
   UsageRefreshLegs,
   type UsageHostsDeps,
 } from "../domain/provider/usage-across-hosts.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 // Slice-04 (OPR.0.5.0.4) seam B — the `/api/provider` routes (packet 3ffa3c22 §3). Thin handlers
 // over ONE service read model (filtered projections cannot diverge). Edge validation -> 400; an
@@ -185,7 +185,7 @@ function claudeSeatOf(c: Context): ClaudeSeatRelaunch {
       return { snapshotId: snapshot.id, resumes: true, via: "periodic-carry", conversation: carried.resumeToken ?? null };
     },
     effortChange: async (nodeId, pane) => {
-      const tmux = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
+      const tmux = c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined;
       const saved = readSeatEffort(rigRepo.db, nodeId);
       if (!tmux || !saved) return null;
       const listProcesses = c.get("listProcesses" as never) as NativeProcessLister | undefined;
@@ -197,7 +197,7 @@ function claudeSeatOf(c: Context): ClaudeSeatRelaunch {
       return { running: emitted.flag === "present" ? emitted.value : null, relaunch: saved.effective, relaunchIsSeatChoice: saved.source === "seat_choice" };
     },
     exclusive: (nodeId, fn) => {
-      const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
+      const guard = (c.get("tmuxAdapter" as never) as SeatMultiplexer | undefined)?.deliveryGuard;
       return guard ? guard.lifecycle([nodeId], fn) : fn();
     },
     relaunchInPane: async (rigId, logicalId, snapshotId, relaunchOpts) => {

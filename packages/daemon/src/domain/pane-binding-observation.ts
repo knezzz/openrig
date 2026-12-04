@@ -1,6 +1,6 @@
 import { decodeTime } from "ulid";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SeatIdentityVerdict } from "./types.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export type PaneBindingObservation =
   | { ok: true; pane: string }
@@ -12,7 +12,7 @@ export type PaneBindingObservation =
 
 /** Observe the sole pane in the selected window or, with allWindows, the whole session. */
 export async function observeSolePane(
-  tmux: Pick<TmuxAdapter, "listPanes">,
+  tmux: Pick<SeatMultiplexer, "listPanes">,
   sessionName: string,
   options?: { allWindows?: boolean },
 ): Promise<PaneBindingObservation> {

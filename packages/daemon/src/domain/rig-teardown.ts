@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
-import { isMissingTmuxServer, probeShowsNoServer, type TmuxAdapter } from "../adapters/tmux.js";
+import { isMissingTmuxServer, probeShowsNoServer } from "../adapters/tmux.js";
 import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { EventBus } from "./event-bus.js";
 import { RigNotFoundError } from "./errors.js";
@@ -20,6 +20,7 @@ import { settleAutomaticRestore } from "./existing-rig-restore.js";
 import { resolveSeatKind, seatProcessOwner } from "./seat-kinds.js";
 import { exitPaneRuntime, pinTerminal, runtimeExitStep, type RuntimeExitTiming } from "./runtime-exit.js";
 import type { NativeProcessLister } from "./native-process-lineage.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export interface TeardownResult {
   rigId: string;
@@ -73,7 +74,7 @@ interface TeardownDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   snapshotCapture: SnapshotCapture;
   eventBus: EventBus;
   resumeMetadataRefresher?: ResumeMetadataRefresher;

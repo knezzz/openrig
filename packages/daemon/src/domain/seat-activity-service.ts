@@ -1,5 +1,4 @@
 import type Database from "better-sqlite3";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { EventBus } from "./event-bus.js";
 import type { SeatActivity } from "./types.js";
 import type {
@@ -19,6 +18,7 @@ import type { SeatStructuralActivityService, StructuralObservation } from "./sea
 import { DEFAULT_STRUCTURAL_STALE_MS } from "./seat-structural-activity-service.js";
 import { SettingsStore } from "./user-settings/settings-store.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /** Default polling cadence: 1Hz. The default silence window is 3s, so
  *  1Hz polling gives at-most ~1s freshness lag on the cached observation (a slower cadence from
@@ -102,7 +102,7 @@ export const PERMISSION_REQUEST_GRACE_MS = 3_000;
  * ps/queue projection and never imports this service either.
  */
 export interface SeatActivityServiceDeps {
-  tmux: Pick<TmuxAdapter, "readPaneLastActivity"> & Partial<Pick<TmuxAdapter, "readAllSessionWindowActivity">>;
+  tmux: Pick<SeatMultiplexer, "readPaneLastActivity"> & Partial<Pick<SeatMultiplexer, "readAllSessionWindowActivity">>;
   defaultWindowSeconds: number;
   eventBus?: EventBus;
   now?: () => Date;
@@ -127,7 +127,7 @@ export interface PollSeatOptions {
 }
 
 export class SeatActivityService {
-  private readonly tmux: Pick<TmuxAdapter, "readPaneLastActivity"> & Partial<Pick<TmuxAdapter, "readAllSessionWindowActivity">>;
+  private readonly tmux: Pick<SeatMultiplexer, "readPaneLastActivity"> & Partial<Pick<SeatMultiplexer, "readAllSessionWindowActivity">>;
   private readonly defaultWindowSeconds: number;
   private readonly eventBus: EventBus | null;
   private readonly now: () => Date;

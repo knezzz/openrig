@@ -41,7 +41,7 @@ interface RigInstantiatorDeps {
   eventBus: EventBus;
   nodeLauncher: NodeLauncher;
   preflight: RigSpecPreflight;
-  tmuxAdapter?: import("../adapters/tmux.js").TmuxAdapter;
+  tmuxAdapter?: import("../adapters/multiplexer.js").SeatMultiplexer;
 }
 
 export class RigInstantiator {
@@ -51,7 +51,7 @@ export class RigInstantiator {
   private eventBus: EventBus;
   private nodeLauncher: NodeLauncher;
   private preflight: RigSpecPreflight;
-  private tmuxAdapter?: import("../adapters/tmux.js").TmuxAdapter;
+  private tmuxAdapter?: import("../adapters/multiplexer.js").SeatMultiplexer;
 
   constructor(deps: RigInstantiatorDeps) {
     if (deps.db !== deps.rigRepo.db) {
@@ -348,7 +348,7 @@ import type { RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember, SkillResource
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
 import { seatSkillsPointerStartupFile } from "./seat-skills-pointer.js";
 import { resolveConcreteHint } from "./runtime-adapter.js";
-import type { ProcessLimitsMode, SeatProcessLimitsNotice, SeatProcessLimitsProblem, TmuxAdapter } from "../adapters/tmux.js";
+import type { ProcessLimitsMode, SeatProcessLimitsNotice, SeatProcessLimitsProblem } from "../adapters/tmux.js";
 /** #3253: a launch's limit outcome: the notice of a recovery that went on, or the problem a refused launch reports. */
 type LaunchLimits = SeatProcessLimitsNotice | SeatProcessLimitsProblem;
 import { installTopologyDefaults } from "./topology-defaults-installer.js";
@@ -361,6 +361,7 @@ import { claudeSeatSkillsNote, ensureSeatSkillPlugin, seatCatalogKeptNote, seatS
 import { carrySeatLaunchAdditions, prepareSeatLaunchAdditions, type SeatLaunchAdditionsCarry } from "./seat-launch-additions.js";
 import type { SystemWorldResolution } from "./system-world.js";
 import type { SeatEnv } from "./seat-env.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /** OPR.0.7.0.13: the constant seat-skills pointer, merged into the project's managed guidance for a Codex seat. It
  *  names no seat, path or skill, so pod-mates share one identical block, and it tells a non-OpenRig agent it doesn't
@@ -393,7 +394,7 @@ interface PodInstantiatorDeps {
    *  threading, dropped when the restacked 4.8 instantiator won the warnings-site conflicts. */
   claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
   adapters: Record<string, RuntimeAdapter>;
-  tmuxAdapter?: TmuxAdapter;
+  tmuxAdapter?: SeatMultiplexer;
   /** PL-016 Item 4: optional agent-image library so AgentSpec
    *  session_source: mode: agent_image entries can resolve to the
    *  image's resume token. Optional — when absent, agent_image session

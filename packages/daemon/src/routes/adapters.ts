@@ -1,13 +1,13 @@
 import { Hono } from "hono";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { CmuxAdapter } from "../adapters/cmux.js";
 import { daemonTmuxControlStatus } from "../adapters/tmux-server.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export const adaptersRoutes = new Hono();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
+    tmuxAdapter: c.get("tmuxAdapter" as never) as SeatMultiplexer,
     cmuxAdapter: c.get("cmuxAdapter" as never) as CmuxAdapter,
   };
 }

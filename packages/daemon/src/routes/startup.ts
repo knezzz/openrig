@@ -18,7 +18,6 @@ import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import type { RuntimeAdapter } from "../domain/runtime-adapter.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import type { ResumeMetadataRefresher } from "../domain/resume-metadata-refresher.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { Node, RigWithRelations, Snapshot, SnapshotData } from "../domain/types.js";
 import { defaultProbeRuntimes, prepareNewKernelCwd } from "../domain/kernel-boot.js";
 import { SettingsStore } from "../domain/user-settings/settings-store.js";
@@ -40,6 +39,7 @@ import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { readFreshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { NativePermissionStore } from "../domain/native-permission-store.js";
 import { readSeatEffort } from "../domain/seat-effort.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export const startupRoutes = new Hono();
 startupRoutes.use("*", async (c, next) => {
@@ -54,7 +54,7 @@ const active = new WeakMap<Database.Database, Set<string>>();
 function dep<T>(c: Context, key: string): T { return c.get(key as never) as T; }
 function repo(c: Context) { return dep<RigRepository>(c, "rigRepo"); }
 function sessions(c: Context) { return dep<SessionRegistry>(c, "sessionRegistry"); }
-function tmux(c: Context) { return dep<TmuxAdapter>(c, "tmuxAdapter"); }
+function tmux(c: Context) { return dep<SeatMultiplexer>(c, "tmuxAdapter"); }
 
 /** A consent version derived from consumed state, never a second owner ledger. */
 export function startupRevision(db: Database.Database, node: Node): string {

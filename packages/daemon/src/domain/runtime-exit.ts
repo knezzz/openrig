@@ -1,10 +1,11 @@
-import type { PaneTerminal, TmuxAdapter, TmuxResult } from "../adapters/tmux.js";
+import type { PaneTerminal, TmuxResult } from "../adapters/tmux.js";
 import { composerContainsOwnedText } from "./composer-prompts.js";
 import {
   listNativeProcesses, observeClaudePaneRuntime, observeCodexPaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProcess,
   verifyPaneIdleShell, type NativeProcessLister, type NativeProcessObservation, type NativeProcessRow,
 } from "./native-process-lineage.js";
 import { classifyPaneActivity, inspectComposerInput } from "./session-transport.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /**
  * #3901: when OpenRig retires a seat's agent on purpose (an in-place handover or relaunch, a runtime switch, `rig down`),
@@ -49,8 +50,8 @@ const RUNTIME_NAME: Readonly<Record<string, string>> = { "claude-code": "Claude 
 const READ_BACK_MS = 1_000;
 
 /** What the exit reads and writes. `signalPaneRuntime` is the guarded effect; the rest are reads, except the typed exit. */
-export type RuntimeExitTmux = Pick<TmuxAdapter, "getPanePid" | "signalPaneRuntime">
-  & Partial<Pick<TmuxAdapter, "captureComposerSnapshot" | "sendText" | "sendKeys" | "paneTerminal">>;
+export type RuntimeExitTmux = Pick<SeatMultiplexer, "getPanePid" | "signalPaneRuntime">
+  & Partial<Pick<SeatMultiplexer, "captureComposerSnapshot" | "sendText" | "sendKeys" | "paneTerminal">>;
 
 /** What a later read of a pinned pane's terminal shows: still that session on that server (`same`), positively another
  *  session or server (`changed`), or nothing readable (`unknown`, which is never taken for a change). */
@@ -69,7 +70,7 @@ export interface TerminalPin {
 
 /** Hold later effects to the terminal `terminal` names, as killSession holds its detach and kill to the session id and
  *  server it read (tmux.ts). */
-export function pinTerminal(tmux: Pick<TmuxAdapter, "paneTerminal">, terminal: PaneTerminal): TerminalPin {
+export function pinTerminal(tmux: Pick<SeatMultiplexer, "paneTerminal">, terminal: PaneTerminal): TerminalPin {
   let changed = false;
   return {
     terminal,
@@ -219,7 +220,7 @@ export async function exitPaneRuntime(tmux: RuntimeExitTmux, input: RuntimeExitI
  *  A refusal names why nothing was sent: the check didn't hold (`process`, `terminal_changed`, `terminal_unread`), or the
  *  guard refused before its check. `signal_unknown` is apart from those: the check held and the signal was attempted, but
  *  it failed, so whether it reached the process (or the process had already exited) is unknown. */
-export async function signalChecked(tmux: Pick<TmuxAdapter, "signalPaneRuntime">, inputTarget: string, pid: number, signal: "TERM" | "KILL",
+export async function signalChecked(tmux: Pick<SeatMultiplexer, "signalPaneRuntime">, inputTarget: string, pid: number, signal: "TERM" | "KILL",
   pin: TerminalPin | null | undefined, still: (pane: string) => Promise<boolean>): Promise<{ ok: true }
     | { ok: false; why: "process" | "terminal_changed" | "terminal_unread" | "guard" | "signal_unknown"; message: string }> {
   if (pin === null) return { ok: false, why: "terminal_unread", message: "the pane's terminal (its tmux session and server) couldn't be read" };

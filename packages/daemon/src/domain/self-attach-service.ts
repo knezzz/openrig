@@ -4,11 +4,11 @@ import type { PodRepository } from "./pod-repository.js";
 import { SessionAddressConflict, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { startTmuxTranscriptCapture } from "./transcript-capture.js";
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export type SelfAttachSuccess = {
   ok: true;
@@ -50,7 +50,7 @@ interface SelfAttachServiceDeps {
   podRepo: PodRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmuxAdapter?: TmuxAdapter;
+  tmuxAdapter?: SeatMultiplexer;
   verifyOmpAdoptedStorage?: (sessionName: string) => Promise<unknown>;
   tmuxServer?: { socketPath?: string; mode: "inherit" | "isolated" };
   transcriptStore?: TranscriptStore;
@@ -105,7 +105,7 @@ export class SelfAttachService {
   private podRepo: PodRepository;
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
-  private tmuxAdapter: TmuxAdapter | null;
+  private tmuxAdapter: SeatMultiplexer | null;
   private transcriptStore: TranscriptStore | null;
   private claudeContextProvisioner: SelfAttachServiceDeps["claudeContextProvisioner"] | null;
   private activityEnv: { url?: string; token?: string };

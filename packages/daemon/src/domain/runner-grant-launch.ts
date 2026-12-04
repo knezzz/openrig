@@ -1,9 +1,9 @@
 import type Database from "better-sqlite3";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { shellQuote } from "../adapters/shell-quote.js";
 import type { NodeBinding } from "./runtime-adapter.js";
 import { ActivityGrantStore } from "./activity-grants.js";
 import { SessionRegistry } from "./session-registry.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export interface RunnerGrantLaunch {
   readonly grantId: string;
@@ -17,7 +17,7 @@ export type RunnerGrantIssuer = (binding: NodeBinding, runtime: string, runId: s
 /** Shared by actual Pi/community launch owners. The token crosses only tmux's private environment channel;
  * the typed command carries an unpredictable environment KEY, never its value. The runner's shell consumes and
  * removes that key before exec. Neither a failed await nor a later readiness result may revoke a successor. */
-export function runnerGrantIssuer(db: Database.Database, tmux: Pick<TmuxAdapter, "getPanePid" | "setSessionEnv" | "unsetSessionEnv">): RunnerGrantIssuer {
+export function runnerGrantIssuer(db: Database.Database, tmux: Pick<SeatMultiplexer, "getPanePid" | "setSessionEnv" | "unsetSessionEnv">): RunnerGrantIssuer {
   return async (binding, runtime, runId, runner) => {
     const session = binding.tmuxSession, pane = binding.tmuxPane;
     if (!session || !pane) throw new Error("Runner authority needs a concrete launch pane.");

@@ -1,10 +1,10 @@
 import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { OutboxEntry } from "./outbox-handler.js";
 import type { RigDeliveryDrainStore } from "./rig-delivery-drain.js";
 import { resolveGuardTarget } from "./seat-delivery-guard.js";
 import { TerminalServerReachability, type TerminalServerChange, type TerminalServerObservation } from "./terminal-server-reachability.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /**
  * #3315 — which seats a lost tmux server holds. A seat is on the daemon's tmux server when its binding is a tmux
@@ -50,7 +50,7 @@ export function runningTmuxSessions(db: Database.Database): string[] {
  */
 export function wireTerminalReachability(opts: {
   db: Database.Database;
-  adapter: Pick<TmuxAdapter, "probeSession" | "serverObserver" | "serverEpoch">;
+  adapter: Pick<SeatMultiplexer, "probeSession" | "serverObserver" | "serverEpoch">;
   drains: RigDeliveryDrainStore;
   socket: string;
   emit: (change: TerminalServerChange) => void;

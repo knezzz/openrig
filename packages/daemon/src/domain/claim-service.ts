@@ -6,7 +6,6 @@ import type { RigRepository } from "./rig-repository.js";
 import { SessionAddressConflict, type SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { startTmuxTranscriptCapture } from "./transcript-capture.js";
 import { deriveResumeToken, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
@@ -19,6 +18,7 @@ import {
 import { SeatIdentityStore } from "./seat-identity-store.js";
 import { DeliveryGuardError } from "./seat-delivery-guard.js";
 import { SessionTransport, type SendResult } from "./session-transport.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /** Describe a failed identity-hint send by what the transport positively reported about the seat's input. Only
  *  `inputPhase: "not_reached"` establishes that nothing was written; an `attempted` write may have landed, a `written`
@@ -99,7 +99,7 @@ interface ClaimServiceDeps {
   sessionRegistry: SessionRegistry;
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
-  tmuxAdapter?: TmuxAdapter;
+  tmuxAdapter?: SeatMultiplexer;
   transcriptStore?: TranscriptStore;
   claudeContextProvisioner?: {
     ensureContextCollector(binding: { nodeId?: string; cwd?: string | null; tmuxSession?: string | null }): void;
@@ -149,7 +149,7 @@ export class ClaimService {
   private sessionRegistry: SessionRegistry;
   private discoveryRepo: DiscoveryRepository;
   private eventBus: EventBus;
-  private tmuxAdapter: TmuxAdapter | null;
+  private tmuxAdapter: SeatMultiplexer | null;
   private transcriptStore: TranscriptStore | null;
   private claudeContextProvisioner: ClaimServiceDeps["claudeContextProvisioner"] | null;
   private contextUsageStore: ClaimServiceDeps["contextUsageStore"] | null;

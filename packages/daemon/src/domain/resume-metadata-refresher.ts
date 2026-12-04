@@ -3,7 +3,6 @@ import { shellQuote } from "../adapters/shell-quote.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import type { SessionRegistry } from "./session-registry.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import {
   CodexThreadIdResolver,
   defaultResolveHomeDirByPid,
@@ -25,6 +24,7 @@ import type { HomeRuntime } from "./seat-runtime-home.js";
 import { readSeatClaudeMcp, type ClaudeMcp } from "./claude-mcp.js";
 import { ObservationPass } from "./process-observation-pass.js";
 import { observeSolePane } from "./pane-binding-observation.js";
+import type { SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export interface ResumeRefreshSession {
   /** The seat, when known, so its own runtime home is read. */
@@ -41,7 +41,7 @@ interface ResumeMetadataRefresherDeps {
   sessionRegistry: SessionRegistry;
   /** A seat's own runtime home from its member or rig `env:`, when it declares one. */
   seatHome?: (nodeId: string, runtime: HomeRuntime) => string | undefined;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatMultiplexer;
   listProcesses?: () => Array<{ pid: number; ppid: number; command: string }> | Promise<Array<{ pid: number; ppid: number; command: string }>>;
   readCodexThreadIdByPid?: (pid: number, identity?: string, report?: CodexCaptureReporter, home?: string) => Promise<string | undefined> | string | undefined;
   /** `configDir` is the seat's own Claude config dir, passed only when it declares one. */
@@ -72,7 +72,7 @@ export class ResumeMetadataRefresher {
   private readonly captures = new Map<string, { sessionId: string; reasons: Set<string> }>();
   private readonly log: (line: string) => void;
   private sessionRegistry: SessionRegistry;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatMultiplexer;
   private listProcesses: () => Array<{ pid: number; ppid: number; command: string }> | Promise<Array<{ pid: number; ppid: number; command: string }>>;
   private readCodexThreadIdByPid: (pid: number, identity?: string, report?: CodexCaptureReporter, home?: string) => Promise<string | undefined> | string | undefined;
   private probeClaudeResume: (sessionName: string, resumeToken: string, cwd?: string | null, configDir?: string, claudeMcp?: ClaudeMcp) => Promise<"resumable" | "not_resumable" | "inconclusive">;
