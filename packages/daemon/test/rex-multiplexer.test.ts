@@ -166,6 +166,18 @@ describe.skipIf(!hasRex)("RexMultiplexer on an isolated Rex server", () => {
     expect(sent).not.toMatchObject({ code: "replaced_after_restore" });
   });
 
+  it("lists only OpenRig's own seats, never another session on the server, even one with a seat's label", async () => {
+    fresh();
+    const seat = await create();
+    const foreign = JSON.parse(rexApi(server.socket, "session.create", { label: seat })) as { session_id: string };
+    const other = JSON.parse(rexApi(server.socket, "session.create", { label: "persons-own" })) as { session_id: string };
+    try {
+      expect((await mux.listSessions()).map(s => s.name)).toEqual([seat]);
+    } finally {
+      for (const id of [foreign.session_id, other.session_id]) rexApi(server.socket, "session.destroy", { session_id: id });
+    }
+  });
+
   it("types text and Enter into the seat's shell, and captures the result", async () => {
     fresh();
     const seat = await create();
