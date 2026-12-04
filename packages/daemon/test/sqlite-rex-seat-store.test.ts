@@ -58,4 +58,15 @@ describe("SqliteRexSeatStore", () => {
     for (const t of ["dev-impl@my-rig", "=dev-impl@my-rig", "dev-impl@my-rig:0", "block:1", "n1", "%7"]) expect(store.holds(t), t).toBe(true);
     for (const t of ["tmux@my-rig", "n2", "%8", "block:2"]) expect(store.holds(t), t).toBe(false);
   });
+
+  it("adds the server column to a database that already ran 210", async () => {
+    const { migrate: run } = await import("../src/db/migrate.js");
+    const db = createDb();
+    run(db, ALL_MIGRATIONS.filter((m) => m.name < "211"));
+    expect((db.prepare("PRAGMA table_info(rex_seats)").all() as Array<{ name: string }>).map((c) => c.name)).not.toContain("server");
+    run(db, ALL_MIGRATIONS);
+    const store = new SqliteRexSeatStore(db);
+    store.put(record({ server: "unix:///rex.sock" }));
+    expect(store.recordedServer()).toBe("unix:///rex.sock");
+  });
 });

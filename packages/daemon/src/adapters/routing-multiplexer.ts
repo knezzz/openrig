@@ -17,6 +17,8 @@ export interface RoutingMultiplexerOptions {
 
 type Fn = (...args: unknown[]) => unknown;
 type Callbacks = Parameters<SeatDeliveryGuard["attachInputInspection"]>;
+/** Each guard's own attachInputInspection, taken before the router wraps it, so a second set never wraps a wrapper. */
+const originalAttach = new WeakMap<SeatDeliveryGuard, SeatDeliveryGuard["attachInputInspection"]>();
 
 /** Daemon hooks every multiplexer shares. Not the tmux server's reachability hooks (serverObserver, serverEpoch): Rex
  *  observations must never feed the tmux server's record. Not deliveryGuard: the router attaches that itself. */
@@ -153,11 +155,13 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
         callbacks.tmux = callbacks.rex = undefined;
         rexGuarded = null;
         if (guard) {
-          attachGuard = guard.attachInputInspection.bind(guard);
+          if (!originalAttach.has(guard)) originalAttach.set(guard, guard.attachInputInspection.bind(guard));
+          const own = originalAttach.get(guard)!;
+          attachGuard = own;
           // Setters attach synchronously: record what each multiplexer attaches instead of letting the last one win.
           guard.attachInputInspection = (...cbs: Callbacks) => {
             if (registering) callbacks[registering] = cbs;
-            else attachGuard!(...cbs);
+            else own(...cbs);
           };
         }
         registering = "tmux";
