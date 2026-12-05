@@ -40,7 +40,7 @@ import type { OwnedSettingSelection } from "../domain/claude-restart-compose.js"
 import { contextCollectorPath, contextUsageDirectory, providerUsageDirectory } from "../domain/telemetry-state-paths.js";
 import { seatLaunchAdditionArgs, seatLaunchAdditionShellArgs } from "../domain/seat-launch-additions.js";
 import { recordUnchangedSeatSkillFollowing, recordSeatSkillFollowing, recordSeatSkillWrite, seatPluginSkillsLossNote, seatProjectionComplete, seatSkillWriteRefusal } from "../domain/seat-skill-storage.js";
-import type { SeatMultiplexer } from "./multiplexer.js";
+import { multiplexerName, type SeatMultiplexer } from "./multiplexer.js";
 
 export interface ClaudeAdapterFsOps {
   readFile(path: string): string;
@@ -805,7 +805,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     }
     const alive = await this.tmux.hasSession(binding.tmuxSession);
     if (!alive) {
-      return { ready: false, reason: "tmux session not responsive" };
+      return { ready: false, reason: `${multiplexerName(this.tmux, binding.tmuxSession)} session not responsive` };
     }
 
     const paneCommand = await this.tmux.getPaneCommand(binding.tmuxSession);

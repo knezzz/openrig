@@ -166,6 +166,12 @@ describe("createRoutingMultiplexer", () => {
     expect(calls).toEqual(["tmux.sendText(tmux@r)"]);
   });
 
+  it("names each seat's multiplexer for messages, even while Rex is unavailable", () => {
+    const { mux } = setup({ rexSeats: ["rex@r"], rexAvailable: false });
+    expect(mux.multiplexerName!("rex@r")).toBe("Rex");
+    expect(mux.multiplexerName!("tmux@r")).toBe("tmux");
+  });
+
   it("answers a Rex seat's guard questions safely while Rex is unavailable: input unknown, not absent", async () => {
     const calls: string[] = [];
     const mux = createRoutingMultiplexer({

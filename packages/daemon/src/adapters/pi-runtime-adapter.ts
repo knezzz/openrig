@@ -35,7 +35,7 @@ import {
   PI_RUNNER_READY_MARKER, PI_RUNNER_ERROR_MARKER, PI_RUNNER_EXIT_MARKER,
   type PiRunnerState, type RunnerRuntime,
 } from "./pi-runner-protocol.js";
-import type { SeatMultiplexer } from "./multiplexer.js";
+import { multiplexerName, type SeatMultiplexer } from "./multiplexer.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -501,7 +501,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     }
     const alive = await this.tmux.hasSession(binding.tmuxSession);
     if (!alive) {
-      return { ready: false, reason: "tmux session not responsive" };
+      return { ready: false, reason: `${multiplexerName(this.tmux, binding.tmuxSession)} session not responsive` };
     }
     // Guard fold (stale artifacts): a sidecar or scrollback marker can outlive
     // the runner process, so a ready signal counts ONLY while the pane's

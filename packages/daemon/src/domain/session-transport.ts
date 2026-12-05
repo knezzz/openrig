@@ -62,7 +62,7 @@ import { getLatestStartupFailedEvent, hasClaudeResumeIdentityWork, isRecoverable
 import { resolveSeatKind, seatInboundTransport } from "./seat-kinds.js";
 import type { HookBridge } from "./hook-bridge.js";
 import type { WatchdogUsageLimitState } from "./watchdog-usage-limit.js";
-import type { SeatMultiplexer } from "../adapters/multiplexer.js";
+import { multiplexerName, type SeatMultiplexer } from "../adapters/multiplexer.js";
 
 // OPR.0.4.1.10 — send-readiness freshness. The runtime-hook store keeps a 5min freshness for activity
 // DISPLAY, but "safe to send NOW" needs a tight window: a stale "idle" read must not authorize a send
@@ -3641,7 +3641,7 @@ export class SessionTransport {
           ok: false,
           sessionName,
           reason: "session_missing",
-          error: `Session '${sessionName}' not found: tmux reports no session with this name. No text was sent. Check available sessions with: rig ps --nodes`,
+          error: `Session '${sessionName}' not found: ${multiplexerName(this.tmuxAdapter, sessionName)} reports no session with this name. No text was sent. Check available sessions with: rig ps --nodes`,
           sent: false, inputPhase: "not_reached",
         } };
       }
@@ -3650,7 +3650,7 @@ export class SessionTransport {
           ok: false,
           sessionName,
           reason: "tmux_unavailable",
-          error: `The tmux server could not be reached (${probe.cause}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
+          error: `The ${multiplexerName(this.tmuxAdapter, sessionName)} server could not be reached (${probe.cause}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
           sent: false, inputPhase: "not_reached",
         } };
       }
@@ -3659,7 +3659,7 @@ export class SessionTransport {
         ok: false,
         sessionName,
         reason: "tmux_unavailable",
-        error: `The tmux session probe failed unexpectedly (${err instanceof Error ? err.message : String(err)}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
+        error: `The ${multiplexerName(this.tmuxAdapter, sessionName)} session probe failed unexpectedly (${err instanceof Error ? err.message : String(err)}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
         sent: false, inputPhase: "not_reached",
       } };
     }
@@ -3951,7 +3951,7 @@ export class SessionTransport {
           ok: false,
           sessionName,
           reason: "session_missing",
-          error: `Session '${sessionName}' not found: tmux reports no session with this name. No text was sent. Check available sessions with: rig ps --nodes`,
+          error: `Session '${sessionName}' not found: ${multiplexerName(this.tmuxAdapter, sessionName)} reports no session with this name. No text was sent. Check available sessions with: rig ps --nodes`,
           sent: false, inputPhase: "not_reached",
         };
       }
@@ -3960,7 +3960,7 @@ export class SessionTransport {
           ok: false,
           sessionName,
           reason: "tmux_unavailable",
-          error: `The tmux server could not be reached (${probe.cause}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
+          error: `The ${multiplexerName(this.tmuxAdapter, sessionName)} server could not be reached (${probe.cause}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
           sent: false, inputPhase: "not_reached",
         };
       }
@@ -3969,7 +3969,7 @@ export class SessionTransport {
         ok: false,
         sessionName,
         reason: "tmux_unavailable",
-        error: `The tmux session probe failed unexpectedly (${err instanceof Error ? err.message : String(err)}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
+        error: `The ${multiplexerName(this.tmuxAdapter, sessionName)} session probe failed unexpectedly (${err instanceof Error ? err.message : String(err)}). Whether session '${sessionName}' exists was not determined. No text was sent.`,
         sent: false, inputPhase: "not_reached",
       };
     }
@@ -5488,7 +5488,7 @@ export class SessionTransport {
           ok: false,
           sessionName,
           reason: "session_missing",
-          error: `Session '${sessionName}' not found: tmux reports no session with this name. Nothing was captured. Check available sessions with: rig ps --nodes`,
+          error: `Session '${sessionName}' not found: ${multiplexerName(this.tmuxAdapter, sessionName)} reports no session with this name. Nothing was captured. Check available sessions with: rig ps --nodes`,
         };
       }
       if (probe.state === "transport_unavailable") {
@@ -5496,7 +5496,7 @@ export class SessionTransport {
           ok: false,
           sessionName,
           reason: "tmux_unavailable",
-          error: `The tmux server could not be reached (${probe.cause}). Whether session '${sessionName}' exists was not determined. Nothing was captured.`,
+          error: `The ${multiplexerName(this.tmuxAdapter, sessionName)} server could not be reached (${probe.cause}). Whether session '${sessionName}' exists was not determined. Nothing was captured.`,
         };
       }
     } catch (err) {
@@ -5504,7 +5504,7 @@ export class SessionTransport {
         ok: false,
         sessionName,
         reason: "tmux_unavailable",
-        error: `The tmux session probe failed unexpectedly (${err instanceof Error ? err.message : String(err)}). Whether session '${sessionName}' exists was not determined. Nothing was captured.`,
+        error: `The ${multiplexerName(this.tmuxAdapter, sessionName)} session probe failed unexpectedly (${err instanceof Error ? err.message : String(err)}). Whether session '${sessionName}' exists was not determined. Nothing was captured.`,
       };
     }
 

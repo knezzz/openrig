@@ -1,6 +1,6 @@
 import { decodeTime } from "ulid";
 import type { SeatIdentityVerdict } from "./types.js";
-import type { SeatMultiplexer } from "../adapters/multiplexer.js";
+import { multiplexerName, type SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export type PaneBindingObservation =
   | { ok: true; pane: string }
@@ -12,7 +12,7 @@ export type PaneBindingObservation =
 
 /** Observe the sole pane in the selected window or, with allWindows, the whole session. */
 export async function observeSolePane(
-  tmux: Pick<SeatMultiplexer, "listPanes">,
+  tmux: Pick<SeatMultiplexer, "listPanes" | "multiplexerName">,
   sessionName: string,
   options?: { allWindows?: boolean },
 ): Promise<PaneBindingObservation> {
@@ -23,19 +23,19 @@ export async function observeSolePane(
       return {
         ok: false,
         code: "pane_missing",
-        detail: `tmux session '${sessionName}' has no attachable pane`,
+        detail: `${multiplexerName(tmux, sessionName)} session '${sessionName}' has no attachable pane`,
       };
     }
     return {
       ok: false,
       code: "pane_ambiguous",
-      detail: `tmux session '${sessionName}' has ${panes.length} panes; the seat pane is ambiguous`,
+      detail: `${multiplexerName(tmux, sessionName)} session '${sessionName}' has ${panes.length} panes; the seat pane is ambiguous`,
     };
   } catch (error) {
     return {
       ok: false,
       code: "tmux_unavailable",
-      detail: `tmux pane lookup for '${sessionName}' failed: ${error instanceof Error ? error.message : String(error)}`,
+      detail: `${multiplexerName(tmux, sessionName)} pane lookup for '${sessionName}' failed: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
 }

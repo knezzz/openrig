@@ -95,6 +95,8 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
   };
 
   const special: Record<string, Fn> = {
+    // Answered from the seat record, without making Rex: a message about a Rex seat whose server is down names Rex.
+    multiplexerName: (target: unknown) => (typeof target === "string" && onRex(target) ? "Rex" : "tmux"),
     async createSession(...args: unknown[]) {
       // The contract answers {ok:false}, never throws, for a session that can't be made.
       if (opts.forNewSeats() === "rex" && !rexNow()) {
