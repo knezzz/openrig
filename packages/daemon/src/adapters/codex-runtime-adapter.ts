@@ -81,7 +81,7 @@ import { recordUnchangedSeatSkillFollowing, recordSeatSkillFollowing, recordSeat
 import { codexPluginContentHash, planOwnedCodexContentApproval, readOwnedCodexApproval, recordOwnedCodexApproval, type OwnedApproval } from "../domain/codex-owned-plugin-trust.js";
 import { findTomlTable, opensTomlTable, parseTomlRoot, tomlArrayTableHeaderPath, tomlDefines, tomlTableHeaderPath } from "../domain/toml-tables.js";
 import type { CodexConfigChanges } from "../domain/codex-config-changes.js";
-import type { SeatMultiplexer } from "./multiplexer.js";
+import { multiplexerName, type SeatMultiplexer } from "./multiplexer.js";
 
 // Shared by all probes of ONE launch, never reset by a delayed screen or an
 // ambiguous transport result. A separately requested launch gets a new attempt.
@@ -1889,7 +1889,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     }
     const alive = await this.tmux.hasSession(binding.tmuxSession);
     if (!alive) {
-      return { ready: false, reason: "tmux session not responsive" };
+      return { ready: false, reason: `${multiplexerName(this.tmux, binding.tmuxSession)} session not responsive` };
     }
 
     // In a poll's pass, this agent's listings come from the pass: shared with the other agents checked in it, and

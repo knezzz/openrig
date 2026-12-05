@@ -29,7 +29,7 @@ import {
   stubSeatSidecarPath, buildStubRunnerCommand, parseStubRunnerState,
   type StubRunnerState,
 } from "./stub-runner-protocol.js";
-import type { SeatMultiplexer } from "./multiplexer.js";
+import { multiplexerName, type SeatMultiplexer } from "./multiplexer.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -237,7 +237,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     if (this.fsOps) {
       if (typeof this.tmux?.hasSession === "function") {
         if (!(await this.tmux.hasSession(sessionName))) {
-          return { ready: false, reason: "tmux session not responsive" };
+          return { ready: false, reason: `${multiplexerName(this.tmux, sessionName)} session not responsive` };
         }
       }
       if (typeof this.tmux?.getPaneCommand === "function") {

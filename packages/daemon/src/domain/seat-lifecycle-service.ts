@@ -81,7 +81,7 @@ import { SnapshotRepository } from "./snapshot-repository.js";
 import { CheckpointStore } from "./checkpoint-store.js";
 import { applySelectedHome, readRuntimeHomeState, recordRuntimeHome, revertSelectedHome, RECORDABLE_HOME_RUNTIMES, type RecordRuntimeHomeResult, type RuntimeHomeRecordRef,
   type RuntimeHomeState, type SelectedHomePlan } from "./seat-runtime-home-record.js";
-import type { SeatMultiplexer } from "../adapters/multiplexer.js";
+import { multiplexerName, type SeatMultiplexer } from "../adapters/multiplexer.js";
 
 /**
  * S5 (OPR.0.5.4.7) — the seat-lifecycle verb surface: set-model, single-seat stop,
@@ -1173,7 +1173,7 @@ export class SeatLifecycleService {
     if (TERMINAL_SESSION_STATUSES.has(session.status)) return { state: "no", detail: `latest session ${session.status}` };
     const probe = await this.probeLiveness(session.session_name, "running is reported as unknown");
     if ("code" in probe) return { state: "unknown", detail: probe.message };
-    return probe.state === "present" ? { state: "yes" } : { state: "no", detail: "tmux session absent" };
+    return probe.state === "present" ? { state: "yes" } : { state: "no", detail: `${multiplexerName(this.tmuxAdapter, session.session_name)} session absent` };
   }
 
   async setPermissions(input: SeatSettingTarget & { mode?: string; rules?: unknown; autoMode?: unknown; codexPermissions?: unknown; codexProfile?: string; reason: string; actor: string }): Promise<
@@ -1806,7 +1806,7 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "unmanaged_session_collision",
-        message: `Canonical tmux session "${canonicalSessionName}" exists but is not owned by this seat's current managed rows; refusing to overwrite it.`,
+        message: `Canonical ${multiplexerName(this.tmuxAdapter, canonicalSessionName)} session "${canonicalSessionName}" exists but is not owned by this seat's current managed rows; refusing to overwrite it.`,
         guidance: "If you released this session with rig unclaim, end that underlying tmux session, including any remaining shell, "
           + "then launch again. Closing only its viewing window doesn't end the session.",
       };
@@ -1831,7 +1831,7 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "unmanaged_session_collision",
-        message: `Canonical tmux session "${canonicalSessionName}" is live, but its pane does not match this seat's current managed binding; refusing to stop it.`,
+        message: `Canonical ${multiplexerName(this.tmuxAdapter, canonicalSessionName)} session "${canonicalSessionName}" is live, but its pane does not match this seat's current managed binding; refusing to stop it.`,
       };
     }
     return currentSession!;
@@ -2218,7 +2218,7 @@ export class SeatLifecycleService {
         ok: false,
         code: "unmanaged_session_collision",
         warnings: viewWarnings,
-        message: `Canonical tmux session "${canonicalSessionName}" appeared before launch; refusing to overwrite it.`,
+        message: `Canonical ${multiplexerName(this.tmuxAdapter, canonicalSessionName)} session "${canonicalSessionName}" appeared before launch; refusing to overwrite it.`,
       };
     }
 
@@ -2764,7 +2764,7 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "tmux_probe_failed",
-        message: `tmux kill-session for "${session.session_name}" failed: ${kill.message ?? kill.code}`
+        message: `Closing the ${multiplexerName(this.tmuxAdapter, session.session_name)} session "${session.session_name}" failed: ${kill.message ?? kill.code}`
           + (partialEffect && request ? ` It got as far as ${kill.stopPhase}; the stop request stays recorded.` : "")
           + (kept ? keptNote : ""),
         ...(partialEffect ? { partialEffect, stopPhase: kill.stopPhase } : {}),
@@ -3091,7 +3091,7 @@ export class SeatLifecycleService {
     const stopped = !kill || kill.ok || kill.code === "session_not_found";
     const errors = stopped
       ? input.errors
-      : [...input.errors, `tmux kill-session failed: ${kill.message ?? kill.code}`];
+      : [...input.errors, `Closing the ${multiplexerName(this.tmuxAdapter, input.launch.sessionName)} session failed: ${kill.message ?? kill.code}`];
     let persisted: PersistedEvent | null = null;
     const tx = this.db.transaction(() => {
       if (stopped) {
@@ -3155,7 +3155,7 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "tmux_probe_failed",
-        message: `tmux liveness probe for "${sessionName}" failed (${err instanceof Error ? err.message : String(err)}) — liveness is INDETERMINATE, so ${refusalConsequence}.`,
+        message: `${multiplexerName(this.tmuxAdapter, sessionName)} liveness probe for "${sessionName}" failed (${err instanceof Error ? err.message : String(err)}) — liveness is INDETERMINATE, so ${refusalConsequence}.`,
       };
     }
     seen?.(probe);
@@ -3163,7 +3163,7 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "tmux_probe_failed",
-        message: `tmux transport unavailable probing "${sessionName}" (${probe.cause}) — session existence was NOT determined (checked: classified tmux probe), so ${refusalConsequence}. Retry when the tmux transport is back.`,
+        message: `${multiplexerName(this.tmuxAdapter, sessionName)} transport unavailable probing "${sessionName}" (${probe.cause}) — session existence was NOT determined (checked: classified ${multiplexerName(this.tmuxAdapter, sessionName)} probe), so ${refusalConsequence}. Retry when the tmux transport is back.`,
       };
     }
     return { state: probe.state };

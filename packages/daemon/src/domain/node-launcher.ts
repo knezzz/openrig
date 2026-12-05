@@ -24,7 +24,7 @@ import { seatLaunchAdditionsForLaunch } from "./seat-launch-additions.js";
 import { terminatePaneInPlace, type PaneCutoverTiming } from "./pane-cutover.js";
 
 import type { Session, Binding } from "./types.js";
-import type { SeatMultiplexer } from "../adapters/multiplexer.js";
+import { multiplexerName, type SeatMultiplexer } from "../adapters/multiplexer.js";
 
 export type LaunchResult =
   | { ok: true; sessionName: string; session: Session; binding: Binding; warnings?: string[];
@@ -441,7 +441,7 @@ export class NodeLauncher {
     // #3901: the pane's terminal (its session's immutable id and the tmux server), which the stop's effects are held to.
     const terminal = this.tmuxAdapter.paneTerminal ? await this.tmuxAdapter.paneTerminal(pane) : undefined;
     if (!panes.some((candidate) => candidate.id === pane) || (terminal && terminal.sessionName !== sessionName)) {
-      return { ok: false, code: "pane_not_found", message: `Pane ${pane} isn't in tmux session "${sessionName}", so nothing was stopped.` };
+      return { ok: false, code: "pane_not_found", message: `Pane ${pane} isn't in ${multiplexerName(this.tmuxAdapter, sessionName)} session "${sessionName}", so nothing was stopped.` };
     }
     // #3253: the seat's scope is checked before the running process is ended, so the respawn after the stop reuses that
     // check. The respawn runs in recovery mode: a limit never stops the takeover after the stop, and a warning that it
