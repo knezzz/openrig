@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRoutingMultiplexer } from "../src/adapters/routing-multiplexer.js";
-import type { SeatMultiplexer } from "../src/adapters/multiplexer.js";
+import { multiplexerName, type SeatMultiplexer } from "../src/adapters/multiplexer.js";
 
 /** A fake multiplexer that records each call as "<label>.<method>(<first arg>)". */
 function fake(label: string, calls: string[], maps: Record<string, Map<string, unknown> | null> = {}) {
@@ -170,6 +170,7 @@ describe("createRoutingMultiplexer", () => {
     const { mux } = setup({ rexSeats: ["rex@r"], rexAvailable: false });
     expect(mux.multiplexerName!("rex@r")).toBe("Rex");
     expect(mux.multiplexerName!("tmux@r")).toBe("tmux");
+    expect(multiplexerName({ multiplexerName: () => { throw new Error("database is locked"); } }, "rex@r")).toBe("tmux");
   });
 
   it("answers a Rex seat's guard questions safely while Rex is unavailable: input unknown, not absent", async () => {

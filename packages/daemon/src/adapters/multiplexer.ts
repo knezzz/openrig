@@ -16,9 +16,11 @@ export type SeatMultiplexer = Omit<TmuxAdapter, TmuxOnlyMember> & {
   multiplexerName?(target: string): "tmux" | "Rex";
 };
 
-/** The multiplexer a message about this seat should name: "Rex" for a Rex seat, else "tmux". */
-export const multiplexerName = (mux: Partial<Pick<SeatMultiplexer, "multiplexerName">>, target: string): "tmux" | "Rex" =>
-  mux.multiplexerName?.(target) ?? "tmux";
+/** The multiplexer a message about this seat should name: "Rex" for a Rex seat, else "tmux". Never throws: it is built
+ *  inside catch blocks, where the seat-store read it needs may be what just failed. */
+export function multiplexerName(mux: Partial<Pick<SeatMultiplexer, "multiplexerName">>, target: string): "tmux" | "Rex" {
+  try { return mux.multiplexerName?.(target) ?? "tmux"; } catch { return "tmux"; }
+}
 
 /**
  * Members that stay inside the tmux adapter: server and session options, tmux clients, test seams, unused surface.
