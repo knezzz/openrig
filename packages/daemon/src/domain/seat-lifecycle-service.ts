@@ -120,6 +120,10 @@ export function claimedSessionRoutes(rigName: string, sessionName: string, exter
 /** Closing a viewer detaches; the tmux session, its shell and the seat's name stay. */
 const VIEWER_LEAVES_IT = "Closing only its viewing window leaves the tmux session running.";
 
+/** The check behind a session's presence or absence, named for the evidence line. */
+const probeEvidence = (mux: SeatMultiplexer, session: string): string =>
+  multiplexerName(mux, session) === "Rex" ? "Rex session lookup" : "tmux has-session";
+
 /** Why `rig down <rig>` isn't the route for an adopted session. */
 function rigDownLeavesIt(rigName: string): string {
   return `rig down ${shellQuote(rigName)} leaves a session OpenRig didn't start running.`;
@@ -1513,7 +1517,7 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "session_not_live",
-        message: `Session "${session.session_name}" is absent in tmux (checked: tmux has-session, POSITIVE absence evidence) — there is nothing to stop.`,
+        message: `Session "${session.session_name}" is absent in ${multiplexerName(this.tmuxAdapter, session.session_name)} (checked: ${probeEvidence(this.tmuxAdapter, session.session_name)}, POSITIVE absence evidence) — there is nothing to stop.`,
         guidance: "A dead seat with stale records is returned to launchable with: rig seat clean",
       };
     }
@@ -1641,7 +1645,7 @@ export class SeatLifecycleService {
         return {
           ok: false,
           code: "session_live",
-          message: `Session "${name}" is alive in tmux (checked: tmux has-session, against EVERY session row clean would mutate) — clean only operates on dead seats.`,
+          message: `Session "${name}" is alive in ${multiplexerName(this.tmuxAdapter, name)} (checked: ${probeEvidence(this.tmuxAdapter, name)}, against EVERY session row clean would mutate) — clean only operates on dead seats.`,
           guidance: latest?.session_name === name && latest.origin !== "claimed"
             ? "Stop a live seat first with: rig seat stop"
             : `Check that session (rig capture -- ${shellQuote(name)}) and end it yourself if it is no longer needed, then retry; rig seat stop targets the seat's latest session, not a selected historical session.`,
@@ -1807,7 +1811,7 @@ export class SeatLifecycleService {
         ok: false,
         code: "unmanaged_session_collision",
         message: `Canonical ${multiplexerName(this.tmuxAdapter, canonicalSessionName)} session "${canonicalSessionName}" exists but is not owned by this seat's current managed rows; refusing to overwrite it.`,
-        guidance: "If you released this session with rig unclaim, end that underlying tmux session, including any remaining shell, "
+        guidance: `If you released this session with rig unclaim, end that underlying ${multiplexerName(this.tmuxAdapter, canonicalSessionName)} session, including any remaining shell, `
           + "then launch again. Closing only its viewing window doesn't end the session.",
       };
     }
@@ -2904,7 +2908,7 @@ export class SeatLifecycleService {
     if (persisted) this.eventBus.notifySubscribers(persisted);
     return {
       ok: true, seat, sessionName: session.session_name, sessionId: session.id, alreadyDown: true,
-      message: `Session "${session.session_name}" was already gone (checked: tmux has-session, POSITIVE absence evidence). `
+      message: `Session "${session.session_name}" was already gone (checked: ${probeEvidence(this.tmuxAdapter, session.session_name)}, POSITIVE absence evidence). `
         + "The seat declares keep_alive, so the stop is recorded and the seat is now held down until it is started again.",
     };
   }
@@ -3163,7 +3167,7 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "tmux_probe_failed",
-        message: `${multiplexerName(this.tmuxAdapter, sessionName)} transport unavailable probing "${sessionName}" (${probe.cause}) — session existence was NOT determined (checked: classified ${multiplexerName(this.tmuxAdapter, sessionName)} probe), so ${refusalConsequence}. Retry when the tmux transport is back.`,
+        message: `${multiplexerName(this.tmuxAdapter, sessionName)} transport unavailable probing "${sessionName}" (${probe.cause}) — session existence was NOT determined (checked: classified ${multiplexerName(this.tmuxAdapter, sessionName)} probe), so ${refusalConsequence}. Retry when the ${multiplexerName(this.tmuxAdapter, sessionName)} transport is back.`,
       };
     }
     return { state: probe.state };
