@@ -1033,23 +1033,31 @@ export class RexMultiplexer implements SeatMultiplexer {
   /** Null: "read each target the per-target way" (RF-3). */
   async readAllSessionWindows(): Promise<Map<string, { activity: number; size: string }> | null> { return null; }
   async readAllSessionWindowActivity(): Promise<Map<string, number> | null> { return null; }
-  /** OpenRig's own seats, keyed by block id (their pane): one process read each. Null when the server can't list its
-   *  sessions, so a merged listing reads unknown, not empty. A seat whose process was replaced (R2) has a null pid. */
+  /** OpenRig's own seats, keyed by block id (their pane), as tmux lists panes: a live seat with its pid and `dead: false`,
+   *  an exited one with `dead: true`. A seat that may not be ours any more (replaced, R2) or can't be read is left out,
+   *  so the caller falls back to its per-pane read. Null when the server can't be read, so a merged listing reads
+   *  unknown, not empty. Cost: 2 + one Rex call per seat, and one ps per live seat (the reconciler polls this). */
   async readAllPaneProcesses(): Promise<Map<string, { pid: number | null; command: string | null; dead?: boolean }> | null> {
-    let sessions: Array<{ session_id?: string; label?: string }>;
-    try { sessions = ((await this.request("session.list"))["sessions"] ?? []) as typeof sessions; } catch { return null; }
+    let sessions: Array<{ session_id?: string; label?: string }>, instance: unknown;
+    try {
+      const [list, status] = await Promise.all([this.request("session.list"), this.request("server.status")]);
+      sessions = (list["sessions"] ?? []) as typeof sessions;
+      instance = status["instance_id"];
+    } catch { return null; }
     const records = sessions.flatMap(s => {
       const record = s.label ? this.store.get(s.label) : undefined;
-      return record && record.sessionId === s.session_id ? [record] : [];
+      return record && record.sessionId === s.session_id && record.instanceId === instance ? [record] : [];
     });
-    const rows = await Promise.all(records.map(async record => {
+    type Row = [string, { pid: number | null; command: string | null; dead: boolean }];
+    const rows = await Promise.all(records.map(async (record): Promise<Row[]> => {
       try {
         const proc = await this.block(record, "process");
-        const child = proc["child"] as { pid?: number } | null;
-        const pid = typeof child?.pid === "number" && !await this.replaced(record, proc) ? child.pid : null;
         const command = (proc["foreground"] as { name?: string } | null)?.name || null;
-        return [[record.blockId, { pid, command }] as const];
-      } catch { return []; } // left out: the caller falls back to its per-pane read
+        if (proc["last_exit"] != null) return [[record.blockId, { pid: null, command, dead: true }]];
+        const pid = (proc["child"] as { pid?: unknown } | null)?.pid;
+        if (pid !== record.rootPid || await this.processStart(record.rootPid) !== record.rootStart) return [];
+        return [[record.blockId, { pid: record.rootPid, command, dead: false }]];
+      } catch { return []; }
     }));
     return new Map(rows.flat());
   }
