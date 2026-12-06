@@ -64,6 +64,8 @@ function writeFailure(error: unknown): RexResult {
 /** CSI, OSC and other escape sequences out of a vt row, leaving its text. */
 // eslint-disable-next-line no-control-regex
 const ESCAPES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[P^_][^\x1b]*\x1b\\|\x1b[@-Z\\-_]/g;
+// eslint-disable-next-line no-control-regex
+const CURSOR_FORWARD = /\x1b\[(\d*)C/g;
 const plain = (row: string): string => row.replace(ESCAPES, "").replace(/\s+$/, "");
 
 /** tmux key names (what callers and the web UI send) as Rex key events; anything else is literal text, as send-keys
@@ -1057,7 +1059,8 @@ export class RexMultiplexer implements SeatMultiplexer {
       const cursorAt = vt.lastIndexOf("\x1b[");
       const cursor = /^\x1b\[(\d+);(\d+)H$/.exec(vt.slice(cursorAt));
       if (!cursor) return null;
-      const rows = vt.slice(0, cursorAt).split("\r\n");
+      // Rex skips blank cells with cursor-forward (ESC[nC); tmux writes them as spaces, and readers match on them.
+      const rows = vt.slice(0, cursorAt).split("\r\n").map(row => row.replace(CURSOR_FORWARD, (_, n: string) => " ".repeat(Number(n || 1))));
       // A block with fewer rows than wanted came back whole: a larger tail would read the same bytes again.
       if (rows.length >= want || whole) {
         return { rows, cursor: { x: Number(cursor[2]) - 1, y: Number(cursor[1]) - 1, width, height } };
