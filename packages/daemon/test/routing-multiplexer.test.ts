@@ -74,6 +74,16 @@ describe("createRoutingMultiplexer", () => {
     expect(await setup({ rexSeats: ["rex@r"], maps: { rex: null } }).mux.readAllPaneProcesses()).toBeNull();
   });
 
+  it("counts an unreadable tmux listing as empty only while no seat runs on tmux", async () => {
+    const calls: string[] = [];
+    const make = (anyTmux: boolean) => createRoutingMultiplexer({
+      tmux: fake("tmux", calls, { tmux: null }), rex: () => fake("rex", calls), anyTmux: () => anyTmux,
+      isRexTarget: () => true, anyRex: () => true, forNewSeats: () => "rex",
+    });
+    expect([...(await make(false).readAllPaneProcesses())!.keys()]).toEqual(["rex-p"]);
+    expect(await make(true).readAllPaneProcesses()).toBeNull();
+  });
+
   it("splits a batch capture by multiplexer and joins the answers", async () => {
     const { mux, calls } = setup({ rexSeats: ["rex@r"] });
     const got = await mux.capturePanesContent(["%1", "rex@r", "%2"]);
