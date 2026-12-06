@@ -11,6 +11,9 @@ export interface RoutingMultiplexerOptions {
   isRexTarget: (target: string) => boolean;
   /** True when any seat is placed in Rex; while false every call goes to tmux unchanged. */
   anyRex: () => boolean;
+  /** True when any running seat is on tmux. While false, a tmux listing that can't be read (a Rex-only daemon starts
+   *  no tmux server) counts as empty, so it doesn't make the merged listing unknown. Absent: always unknown. */
+  anyTmux?: () => boolean;
   /** Where a new seat goes: terminal.multiplexer, read at each launch. */
   forNewSeats: () => "tmux" | "rex";
 }
@@ -131,8 +134,9 @@ export function createRoutingMultiplexer(opts: RoutingMultiplexerOptions): SeatM
   for (const name of MERGED_MAPS) {
     special[name] = async (...args: unknown[]) => {
       const rex = rexIfAny();
-      const a = await ((opts.tmux as unknown as Record<string, Fn>)[name]!)(...args) as MapResult;
-      if (!rex) return a;
+      const read = await ((opts.tmux as unknown as Record<string, Fn>)[name]!)(...args) as MapResult;
+      if (!rex) return read;
+      const a = read ?? (opts.anyTmux && !opts.anyTmux() ? new Map() : null);
       const b = await ((rex as unknown as Record<string, Fn>)[name]!)(...args) as MapResult;
       return a && b ? new Map([...a, ...b]) : null;
     };

@@ -60,7 +60,7 @@ import { NodeLauncher } from "./domain/node-launcher.js";
 import { TmuxOptionDefaultsApplier } from "./domain/tmux-option-defaults.js";
 import { TmuxAdapter } from "./adapters/tmux.js";
 import { setDaemonTmuxControl, setDaemonTmuxServer, tmuxServerArgs } from "./adapters/tmux-server.js";
-import { wireTerminalReachability } from "./domain/terminal-server-seats.js";
+import { runningTmuxSessions, wireTerminalReachability } from "./domain/terminal-server-seats.js";
 import { selectTmuxServer, type TmuxServerMode } from "./domain/tmux-server-selection.js";
 import { CmuxAdapter } from "./adapters/cmux.js";
 import { execArgvCommand, execCommand, execTmuxCommand } from "./adapters/tmux-exec.js";
@@ -730,6 +730,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     tmux: tmuxOnly, rex: rexResolver.get, rexMade: rexResolver.made,
     isRexTarget: (target) => target.startsWith("block:") || rexSeatStore.holds(target),
     anyRex: () => rexSeatStore.any(),
+    anyTmux: () => runningTmuxSessions(db).length > 0,
     forNewSeats: () => new ContextPackSettingsStore().resolveOne("terminal.multiplexer").value === "rex" ? "rex" : "tmux",
   });
   // Inherit keeps the native execution environment; attachment metadata still names
