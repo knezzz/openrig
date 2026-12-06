@@ -152,7 +152,7 @@ describe.skipIf(!hasRex)("RexMultiplexer on an isolated Rex server", () => {
       // The whole-server listing has the seat under its block, and not the foreign session on the same server.
       const all = await mux.readAllPaneProcesses();
       expect([...all!.keys()]).toEqual([store.get(seat)!.blockId]);
-      expect(all!.get(store.get(seat)!.blockId)).toMatchObject({ pid: store.get(seat)!.rootPid });
+      expect(all!.get(store.get(seat)!.blockId)).toMatchObject({ pid: store.get(seat)!.rootPid, dead: false });
     } finally {
       for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     }
@@ -243,6 +243,7 @@ describe.skipIf(!hasRex)("RexMultiplexer on an isolated Rex server", () => {
     expect(await until(() => mux.isPaneDead(seat), dead => dead)).toBe(true);
     expect(await mux.sendText(seat, "echo hi")).toMatchObject({ ok: false, code: "pane_dead" });
     expect(await mux.getPanePid(seat)).toBeNull();
+    expect((await mux.readAllPaneProcesses())!.get(store.get(seat)!.blockId)).toMatchObject({ pid: null, dead: true });
   });
 
   it("stores non-secret env and refuses secrets (R1)", async () => {
