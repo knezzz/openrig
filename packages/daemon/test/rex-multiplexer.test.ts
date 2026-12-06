@@ -207,6 +207,10 @@ describe.skipIf(!hasRex)("RexMultiplexer on an isolated Rex server", () => {
     const text = await until(() => mux.capturePaneContent(seat), out => out?.includes("marker-42") ?? false);
     expect(text).toContain("marker-42");
     expect(await mux.capturePaneScreen(seat)).toContain("marker-42");
+    // Blank cells a program skips with cursor-forward read back as spaces, as tmux gives them.
+    expect(await mux.sendText(seat, "printf 'gap\\033[3Cend\\n'")).toEqual({ ok: true });
+    expect(await mux.sendKeys(seat, ["Enter"])).toEqual({ ok: true });
+    expect(await until(() => mux.capturePaneScreen(seat), out => out?.includes("gap   end") ?? false)).toContain("gap   end");
     const snapshot = await mux.captureComposerSnapshot(seat);
     expect(snapshot).toMatchObject({ inMode: false, cursor: { width: 80, height: 24 } });
     expect(snapshot!.screen.split("\n")).toHaveLength(25);
