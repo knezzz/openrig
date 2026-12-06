@@ -1033,7 +1033,26 @@ export class RexMultiplexer implements SeatMultiplexer {
   /** Null: "read each target the per-target way" (RF-3). */
   async readAllSessionWindows(): Promise<Map<string, { activity: number; size: string }> | null> { return null; }
   async readAllSessionWindowActivity(): Promise<Map<string, number> | null> { return null; }
-  async readAllPaneProcesses(): Promise<Map<string, { pid: number | null; command: string | null; dead?: boolean }> | null> { return null; }
+  /** OpenRig's own seats, keyed by block id (their pane): one process read each. Null when the server can't list its
+   *  sessions, so a merged listing reads unknown, not empty. A seat whose process was replaced (R2) has a null pid. */
+  async readAllPaneProcesses(): Promise<Map<string, { pid: number | null; command: string | null; dead?: boolean }> | null> {
+    let sessions: Array<{ session_id?: string; label?: string }>;
+    try { sessions = ((await this.request("session.list"))["sessions"] ?? []) as typeof sessions; } catch { return null; }
+    const records = sessions.flatMap(s => {
+      const record = s.label ? this.store.get(s.label) : undefined;
+      return record && record.sessionId === s.session_id ? [record] : [];
+    });
+    const rows = await Promise.all(records.map(async record => {
+      try {
+        const proc = await this.block(record, "process");
+        const child = proc["child"] as { pid?: number } | null;
+        const pid = typeof child?.pid === "number" && !await this.replaced(record, proc) ? child.pid : null;
+        const command = (proc["foreground"] as { name?: string } | null)?.name || null;
+        return [[record.blockId, { pid, command }] as const];
+      } catch { return []; } // left out: the caller falls back to its per-pane read
+    }));
+    return new Map(rows.flat());
+  }
   /** Null: "no signal", never "idle" (RF-3). */
   async readPaneLastActivity(_paneId: string): Promise<number | null> { return null; }
 

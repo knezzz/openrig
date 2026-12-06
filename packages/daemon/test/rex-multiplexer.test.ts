@@ -149,6 +149,10 @@ describe.skipIf(!hasRex)("RexMultiplexer on an isolated Rex server", () => {
       process.env.LC_ALL = "de_DE.UTF-8";
       expect(await mux.probeSession(seat)).toEqual({ state: "present" });
       expect(await mux.getPanePid(seat)).toBe(store.get(seat)!.rootPid);
+      // The whole-server listing has the seat under its block, and not the foreign session on the same server.
+      const all = await mux.readAllPaneProcesses();
+      expect([...all!.keys()]).toEqual([store.get(seat)!.blockId]);
+      expect(all!.get(store.get(seat)!.blockId)).toMatchObject({ pid: store.get(seat)!.rootPid });
     } finally {
       for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     }
