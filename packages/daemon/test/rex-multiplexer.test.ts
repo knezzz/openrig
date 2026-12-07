@@ -124,6 +124,28 @@ describe.skipIf(!hasRex)("RexMultiplexer on an isolated Rex server", () => {
     return seat;
   };
 
+  it("closes its own private probe under the delivery guard, which has no input lane for a probe", async () => {
+    fresh();
+    mux.deliveryGuard = { maybeTarget: () => false, attachInputInspection: () => {}, input: () => { throw new Error("not a seat"); } } as never;
+    const probe = name();
+    expect(await mux.createProbeSession(probe, server.dir)).toEqual({ ok: true });
+    expect(await mux.killSession(probe)).toEqual({ ok: true });
+    expect(await mux.probeSession(probe)).toMatchObject({ state: "absent" });
+  });
+
+  it("closes a recorded seat whose last block was closed by hand: Rex keeps the empty session", async () => {
+    fresh();
+    const seat = await create();
+    const record = store.get(seat)!;
+    const target = { nodeId: `node-${seat}`, session: seat, occupant: "g1", pane: record.blockId };
+    mux.deliveryGuard = { maybeTarget: () => target, target: () => target, attachInputInspection: () => {}, ownsLifecycle: () => false,
+      needsInputCheck: () => false, checkInput: () => {}, input: (_: string, write: () => unknown) => write() } as never;
+    execFileSync(REX, ["--autostart=false", "-S", server.socket, "block", "close", record.blockId], { stdio: "pipe" });
+    expect(await mux.listPanes(seat)).toEqual([]);
+    expect(await mux.killSession(seat)).toEqual({ ok: true });
+    expect(await mux.probeSession(seat)).toMatchObject({ state: "absent" });
+  });
+
   it("creates a seat, records its identity, and probes present; an unknown name is absent", async () => {
     fresh();
     const seat = await create();

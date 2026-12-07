@@ -294,7 +294,9 @@ export class RexMultiplexer implements SeatMultiplexer {
         }
         const pane = fresh ? created.pane : bound.pane;
         const delivery = inputKind === "text" || inputKind === "keys";
-        if (!pane || (delivery ? !panes.some(candidate => candidate.id === pane) : panes.length !== 1 || panes[0]!.id !== pane)) {
+        // Unlike tmux, a Rex session outlives its last window: an empty one OpenRig recorded is still its to close.
+        const emptyRecorded = allowAbsent && panes.length === 0 && this.store.get(fresh ? target : bound.session) !== undefined;
+        if (!pane || (!emptyRecorded && (delivery ? !panes.some(candidate => candidate.id === pane) : panes.length !== 1 || panes[0]!.id !== pane))) {
           throw new Error("Managed pane identity unavailable or changed; no input written.");
         }
         if (inputKind === "control" && guard.needsInputCheck(identity)) await guard.beforeInput(identity);
@@ -551,11 +553,13 @@ export class RexMultiplexer implements SeatMultiplexer {
       return { ok: true };
     };
     if (this.deliveryGuard) {
-      const result = await this.guardedInput(name, async (_pane, beforeWrite, nodeId) => {
+      const result = await this.guardedInput(name, async (pane, beforeWrite, nodeId) => {
         const record = this.store.get(name);
         if (nodeId && record && record.env["OPENRIG_NODE_ID"] !== nodeId) {
           return { ok: false, code: "seat_target_unproven", message: `'${name}' was left running: its Rex session isn't recorded for this seat, so nothing was closed.` };
         }
+        // A private probe is no seat, so the guard has no input lane for it (as tmux.ts killSession).
+        if (this.freshProbes.get(name) === pane && !this.deliveryGuard!.maybeTarget(name) && !this.deliveryGuard!.maybeTarget(pane)) return kill(beforeWrite);
         return this.deliveryGuard!.input(this.freshManaged.get(name)?.nodeId ?? name, () => kill(beforeWrite));
       }, true);
       return beforeEffect || !result.ok ? { ...result, stopPhase } : result;
